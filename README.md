@@ -4,6 +4,23 @@
 
 Lightweight native Windows VTuber desktop app (~60–110 MB RAM standalone / ~100–145 MB with OBS Game Capture @ 60 FPS, depending on avatar resolution & GPU driver) with zero external runtime dependencies, built in native C++17 / Win32 / OpenGL / WASAPI / WebSockets / WinHTTP.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><b>Desktop Avatar Window (HUD On)</b><br/><img src="docs/screenshots/avatar-hud.jpg" alt="LiteVTuber Desktop Window with HUD" width="440"/></td>
+    <td align="center"><b>Clean OBS Capture Mode (HUD Off)</b><br/><img src="docs/screenshots/avatar-clean.jpg" alt="LiteVTuber Clean Transparent Window" width="440"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Live Config Dashboard &amp; Back FX</b><br/><img src="docs/screenshots/config-main.jpg" alt="LiteVTuber Live Config Dashboard" width="440"/></td>
+    <td align="center"><b>Seat &amp; Props + OBS Quick Reference</b><br/><img src="docs/screenshots/config-seats-help.jpg" alt="LiteVTuber Seats and OBS Quick Reference" width="440"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Visual Layer Alignment Studio</b><br/><img src="docs/screenshots/config-layer-studio.jpg" alt="LiteVTuber Visual Layer Alignment Studio" width="440"/></td>
+    <td align="center"><b>PC Webcam &amp; Android USB Face Tracker</b><br/><img src="docs/screenshots/face-tracker.png" alt="LiteVTuber Face Tracker" width="440"/></td>
+  </tr>
+</table>
+
 ## Features
 - **Universal Avatar Engine:** Supports single-PNG PNGTubers and full modular multi-layer avatars (`body`, `head`, `back_hair`, `bangs`, `neck_filler`, `eyebrows`, `glasses`, `blush`, `props_overlay`, split/paired eyes, and 11 mouth expressions including `Eh`, `Ee`, and `F/V` visemes) with automatic transparent-margin trimming and configurable front-to-back layer order.
 - **Visual Layer Alignment Studio:** Drag & drop PNGs or folders directly into Live Config (`http://localhost:8765/config`), auto-map filenames, zoom/align layers interactively, preview expressions live, and switch/rename/duplicate avatars in one click.
