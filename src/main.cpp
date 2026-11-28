@@ -197,7 +197,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.14";
+static constexpr const char* APP_VERSION = "1.2.15";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -3264,7 +3264,13 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
         a.winkHoldL = a.winkHoldR = 0.0f;
         a.winkActiveL = a.winkActiveR = false;
     }
-    a.brow   += ((trkAlive ? trk.brow : aud.level * 0.45f) - a.brow) * smoothPose;
+    // Eyebrows: track live camera brow raises directly when face tracking is active;
+    // in non-tracking mode, keep brows relaxed during normal talking and only gently lift on loud emphasis!
+    float targetBrow = trkAlive
+        ? clampf(trk.brow, 0.0f, 1.0f)
+        : clampf((aud.level - 0.50f) * 0.72f, 0.0f, 0.36f);
+    float browLerp = trkAlive ? smoothPose : std::min(1.0f, dt * 4.5f);
+    a.brow += (targetBrow - a.brow) * browLerp;
     float moodSmile = (g_mood == 2) ? 0.85f : ((g_mood == 5) ? 0.5f : 0.0f);
     float targetSmile = std::max(moodSmile, trkAlive ? trk.smile : 0.0f);
     a.smile += (targetSmile - a.smile) * smoothPose;
@@ -4394,7 +4400,9 @@ static void drawAvatarScene(const AvatarTexture& tex, const AnimState& a, const 
         } else if (layerKey == "eyebrows") {
             if (g_sprites.eyebrows.id != 0) {
                 RigidRigPose browPose = pose;
-                browPose.headTy -= a.brow * vp.h * 0.010f * pose.headScaleY;
+                // Scale brow lift proportionally to this avatar's face span (natural subtle lift on both full-body & bust avatars)
+                float faceSpan = clampf(std::fabs(r.eyeRX - r.eyeLX), 0.045f, 0.22f);
+                browPose.headTy -= a.brow * vp.h * (faceSpan * 0.065f) * pose.headScaleY;
                 drawHeadLayer25D(g_sprites.eyebrows, vp, browPose, r, 0.12f, 1.0f);
             }
         } else if (layerKey == "glasses") {
