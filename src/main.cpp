@@ -199,7 +199,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.19";
+static constexpr const char* APP_VERSION = "1.2.20";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -4425,15 +4425,14 @@ static void drawNeonTentacles(const AnimState& a, const RigConfig& r, const View
 
 static void drawAvatarScene(const AvatarTexture& tex, const AnimState& a, const RigConfig& r,
                             int winW, int winH) {
-    // Keep avatar size and position 100% constant when toggling the translucent HUD overlay on/off!
-    bool hasActiveTents = g_sprites.hasTentacles && (r.tentacleScale > 0.01f);
+    // Keep avatar size and position 100% constant when toggling HUD or Animated Back FX on/off!
     float padTop = 16.0f;
     float padBot = 6.0f;
     float availH = std::max(100.0f, (float)winH - padTop - padBot);
     float aspect = (float)tex.width / (float)std::max(1, tex.height);
-    float drawH = availH * (hasActiveTents ? 0.92f : 1.0f);
+    float drawH = availH * 0.92f;
     float drawW = drawH * aspect;
-    float maxW = (float)winW * (hasActiveTents ? 0.76f : 0.94f);
+    float maxW = (float)winW * 0.76f;
     if (drawW > maxW) {
         drawW = maxW;
         drawH = drawW / aspect;
