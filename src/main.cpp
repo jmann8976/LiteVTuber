@@ -197,7 +197,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.15";
+static constexpr const char* APP_VERSION = "1.2.16";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -3286,41 +3286,36 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
     a.mouthOpen += (targetMouth - a.mouthOpen) * std::min(1.0f, dt * (targetMouth > a.mouthOpen ? 24.0f : 16.0f));
     a.mouthWidth += (aud.vowelWidth - a.mouthWidth) * std::min(1.0f, dt * 10.0f);
 
-    // Hysteresis + min-hold lip-sync state machine so mouth sprites switch crisply per syllable
-    // instead of chattering/flickering between Small/Oh/Ah/Wide on every frame!
+    // Hysteresis + min-hold lip-sync state machine:
+    // Speech transitions cleanly between Closed (0), Ah (2), and Oh (3) — plus Fangs (6) only in Chaos mood!
     a.mouthHoldTimer = std::max(0.0f, a.mouthHoldTimer - dt);
     float mo = a.mouthOpen;
     float mw = a.mouthWidth;
     bool allowFangs = (g_mood.load() == 5); // Fangs / wide mouth only during Chaos mood!
     int curM = a.mouthState;
+    if (curM == 1) curM = 2;
     if (curM == 6 && !allowFangs) curM = 2;
     int nextM = curM;
 
     if (curM == 0) {
         // Snap open immediately when speech begins (zero sluggishness!)
         if (allowFangs && mo >= 0.72f) nextM = 6;
-        else if (mo >= 0.32f) nextM = (mw < 0.36f) ? 3 : 2;
-        else if (mo >= 0.095f) nextM = 1;
-    } else if (mo < 0.055f) {
+        else if (mo >= 0.11f) nextM = (mw < 0.36f) ? 3 : 2;
+    } else if (mo < 0.06f) {
         // Close cleanly once audio drops below release threshold
         nextM = 0;
     } else if (a.mouthHoldTimer <= 0.0f) {
-        if (curM == 1) {
-            if (allowFangs && mo >= 0.74f) nextM = 6;
-            else if (mo >= 0.33f) nextM = (mw < 0.36f) ? 3 : 2;
-        } else if (curM == 2 || curM == 3) {
+        if (curM == 2 || curM == 3) {
             if (allowFangs && mo >= 0.76f) nextM = 6;
-            else if (mo < 0.23f) nextM = 1;
             else if (curM == 2 && mw < 0.33f) nextM = 3;
             else if (curM == 3 && mw > 0.46f) nextM = 2;
         } else if (curM == 6) {
-            if (mo < 0.23f) nextM = 1;
-            else if (mo < 0.62f) nextM = (mw < 0.36f) ? 3 : 2;
+            if (mo < 0.62f) nextM = (mw < 0.36f) ? 3 : 2;
         }
     }
     if (nextM != a.mouthState) {
         a.mouthState = nextM;
-        a.mouthHoldTimer = (nextM == 0) ? 0.035f : 0.060f;
+        a.mouthHoldTimer = (nextM == 0) ? 0.035f : 0.065f;
     }
 
     // Secondary bounce spring (triggered by speech onset + high energy + Spacebar)
