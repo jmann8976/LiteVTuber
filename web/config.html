@@ -1,0 +1,3348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LiteVTuber — Live Alignment & Config</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon" />
+<style>
+  :root {
+    --bg: #0e1018;
+    --card: #171a27;
+    --card2: #1f2335;
+    --accent: #ff4fa3;
+    --cyan: #4ee1ff;
+    --ok: #38e59a;
+    --warn: #ffb84d;
+    --text: #eef1ff;
+    --muted: #9aa1be;
+    --border: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 0 40px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(14,16,24,0.92); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1rem; }
+  .pill {
+    font-size: 0.74rem; padding: 3px 9px; border-radius: 999px;
+    background: rgba(78,225,255,0.13); color: var(--cyan); font-weight: 600;
+  }
+  .pill.ok { background: rgba(56,229,154,0.15); color: var(--ok); }
+  .pill.warn { background: rgba(255,184,77,0.18); color: var(--warn); }
+  .pill.update {
+    background: rgba(255,79,163,0.20); color: #ff8bc2; border: 1px solid rgba(255,79,163,0.45);
+    cursor: pointer; text-decoration: none; display: none;
+  }
+  .pill.update:hover { background: rgba(255,79,163,0.32); color: #fff; }
+  .upd-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .upd-bar input[type=text] {
+    background: #10121c; border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 7px 10px; font-size: 0.84rem; min-width: 240px; flex: 1;
+  }
+  .upd-status {
+    font-size: 0.84rem; padding: 10px 12px; border-radius: 10px;
+    background: #10121c; border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .upd-notes {
+    font-size: 0.78rem; color: var(--muted); white-space: pre-wrap;
+    max-height: 150px; overflow-y: auto; line-height: 1.45;
+    border-top: 1px solid var(--border); padding-top: 8px; margin: 0;
+  }
+  .upd-prog-wrap {
+    width: 100%; height: 8px; background: #262a3e; border-radius: 999px; overflow: hidden; display: none;
+  }
+  .upd-prog-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--ok), var(--cyan));
+    transition: width 150ms linear;
+  }
+  .vu-wrap {
+    width: 110px; height: 10px; background: #262a3e; border-radius: 999px; overflow: hidden;
+  }
+  .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--accent)); transition: width 60ms linear; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, a.btn {
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 12px; font-size: 0.84rem; font-weight: 600;
+    background: var(--card2); color: var(--text); cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover, a.btn:hover { background: #2a2f47; }
+  button.primary { background: var(--ok); color: #09130f; border-color: transparent; }
+  button.primary:hover { filter: brightness(1.06); }
+  button.primary.dirty {
+    background: var(--warn); color: #161006;
+    box-shadow: 0 0 0 2px rgba(255,184,77,0.38);
+  }
+  a.btn.kofi {
+    background: rgba(255,94,91,0.16); color: #ff8f8d; border-color: rgba(255,94,91,0.42);
+  }
+  a.btn.kofi:hover { background: #ff5e5b; color: #fff; border-color: transparent; }
+  .fx-select-row {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  }
+  .fx-select-row select {
+    flex: 1; min-width: 170px; background: #10121c; color: var(--text);
+    border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px;
+    font-size: 0.84rem; font-weight: 600; cursor: pointer;
+  }
+  .fx-select-row select:focus { outline: none; border-color: var(--cyan); }
+  .fx-badge-dot {
+    width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.85rem; color: var(--cyan);
+  }
+  .fx-slot-grid {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  }
+  @media (max-width: 520px) { .fx-slot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .fx-slot-card {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 6px 4px; border-radius: 9px; background: var(--card2); border: 1.5px solid var(--border);
+    cursor: pointer; text-align: center; transition: border-color 120ms ease, background 120ms ease;
+  }
+  .fx-slot-card:hover:not(:disabled) { border-color: rgba(78,225,255,0.55); }
+  .fx-slot-card.active {
+    border-color: var(--cyan); background: rgba(78,225,255,0.14);
+    box-shadow: 0 0 0 1px rgba(78,225,255,0.30);
+  }
+  .fx-slot-card:disabled { opacity: 0.36; cursor: default; }
+  .fx-slot-thumb {
+    width: 42px; height: 42px; border-radius: 6px; overflow: hidden;
+    background: repeating-conic-gradient(#1b1f30 0% 25%, #121521 0% 50%) 50% / 10px 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.66rem; color: var(--muted);
+  }
+  .fx-slot-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .fx-slot-thumb img.flipped { transform: scaleX(-1); }
+  .fx-slot-lbl { font-size: 0.68rem; font-weight: 700; color: var(--text); line-height: 1.15; }
+  .fx-slot-sub { font-size: 0.62rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .fx-slot-off {
+    position: absolute; top: 3px; right: 3px; font-size: 0.56rem; font-weight: 800;
+    padding: 1px 4px; border-radius: 4px; background: rgba(255,79,163,0.88); color: #fff;
+  }
+  .card-body { display: flex; flex-direction: column; gap: 10px; }
+  .card-body.collapsed { display: none; }
+  .mapper-tip {
+    font-size: 0.76rem; color: var(--warn); background: rgba(255,184,77,0.10);
+    border: 1px solid rgba(255,184,77,0.32); border-radius: 8px; padding: 7px 9px; line-height: 1.4;
+  }
+  .help-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 4px;
+  }
+  .help-box {
+    background: #10121c; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    font-size: 0.80rem; color: var(--muted); line-height: 1.55;
+  }
+  .help-box h4 { margin: 0 0 6px; font-size: 0.84rem; color: var(--text); }
+  .help-box code { background: var(--card2); color: var(--cyan); padding: 1px 5px; border-radius: 5px; font-size: 0.76rem; }
+  button.active { background: var(--accent); color: #fff; border-color: transparent; }
+  button.tiny { padding: 3px 8px; font-size: 0.78rem; border-radius: 7px; }
+
+  .wrap {
+    max-width: 1320px; margin: 16px auto 0; padding: 0 14px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .card h2 {
+    margin: 0; font-size: 0.95rem; color: var(--cyan);
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px;
+  }
+  .sub { font-size: 0.78rem; color: var(--muted); margin: -4px 0 2px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { padding: 5px 10px; font-size: 0.78rem; border-radius: 8px; }
+
+  .row { display: grid; grid-template-columns: 122px 1fr auto; gap: 8px; align-items: center; }
+  .row.compact { grid-template-columns: 1fr auto; padding: 2px 0; }
+  .row label { font-size: 0.80rem; color: var(--muted); }
+  .row input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .valbox {
+    display: flex; align-items: center; gap: 4px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; min-width: 112px; justify-content: flex-end;
+  }
+  .valbox input.num-inp, .stage-num {
+    width: 60px; padding: 2px 5px; border-radius: 6px;
+    background: #10121c; border: 1px solid var(--border); color: var(--text);
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.76rem; text-align: right;
+    -moz-appearance: textfield;
+  }
+  .valbox input.num-inp:focus, .stage-num:focus {
+    outline: none; border-color: var(--cyan);
+  }
+  .valbox input.num-inp::-webkit-outer-spin-button,
+  .valbox input.num-inp::-webkit-inner-spin-button,
+  .stage-num::-webkit-outer-spin-button,
+  .stage-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .nudge {
+    width: 22px; height: 22px; padding: 0; justify-content: center;
+    font-size: 0.82rem; border-radius: 6px; flex-shrink: 0;
+  }
+  details summary {
+    cursor: pointer; font-size: 0.82rem; color: var(--muted); user-select: none;
+    padding: 4px 0;
+  }
+  details[open] summary { color: var(--text); margin-bottom: 8px; }
+  .card.wide { grid-column: 1 / -1; }
+  .av-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px;
+  }
+  .av-item {
+    background: var(--card2); border: 2px solid var(--border); border-radius: 12px;
+    padding: 9px; display: flex; flex-direction: column; gap: 7px; cursor: pointer;
+    overflow: hidden;
+    transition: border-color 120ms ease, transform 120ms ease;
+  }
+  .av-item:hover { border-color: rgba(78,225,255,0.45); transform: translateY(-1px); }
+  .av-item.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255,79,163,0.35); }
+  .av-thumb {
+    width: 100%; aspect-ratio: 1 / 1; background: #10121c; border-radius: 8px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .av-thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .av-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+  .av-name { font-size: 0.84rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .av-tag {
+    font-size: 0.65rem; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+    background: rgba(78,225,255,0.14); color: var(--cyan); flex-shrink: 0;
+  }
+  .av-tag.png { background: rgba(56,229,154,0.15); color: var(--ok); }
+  .av-actions-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .av-actions { display: flex; gap: 5px; }
+  .av-actions button {
+    flex: 1; min-width: 0; padding: 5px 6px; font-size: 0.72rem; border-radius: 7px;
+    justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .av-map-btn {
+    width: 100%; padding: 5px 8px; font-size: 0.74rem; border-radius: 7px;
+    justify-content: center; background: rgba(78,225,255,0.10); color: var(--cyan);
+    border-color: rgba(78,225,255,0.28);
+  }
+  .av-map-btn:hover { background: rgba(78,225,255,0.20); }
+  .av-import-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .av-import-bar input[type=text] {
+    background: #10121c; border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 7px 10px; font-size: 0.84rem; min-width: 170px;
+  }
+  .av-dropzone {
+    border: 1.5px dashed rgba(78,225,255,0.35); border-radius: 12px;
+    padding: 12px 14px; background: rgba(16,18,28,0.65);
+    display: flex; flex-direction: column; gap: 8px;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+  .av-dropzone.over {
+    border-color: var(--accent); background: rgba(255,79,163,0.10);
+  }
+  .av-queue {
+    display: flex; flex-wrap: wrap; gap: 5px; max-height: 92px; overflow-y: auto;
+  }
+  .av-qchip {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.72rem;
+    background: var(--card2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 2px 7px; color: var(--cyan);
+  }
+  .mapper-panel {
+    display: none; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border);
+    gap: 14px; grid-template-columns: minmax(320px, 0.78fr) minmax(520px, 1.32fr);
+    align-items: start;
+  }
+  .mapper-panel.open { display: grid; }
+  @media (max-width: 980px) { .mapper-panel.open { grid-template-columns: 1fr; } }
+  .mapper-list {
+    display: flex; flex-direction: column; gap: 6px; max-height: 620px; overflow-y: auto; padding-right: 4px;
+  }
+  .mapper-row {
+    display: grid; grid-template-columns: 44px minmax(90px, 1fr) minmax(165px, 1.1fr) 26px;
+    gap: 8px; align-items: center;
+    background: var(--card2); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px;
+  }
+  .mapper-thumb {
+    width: 44px; height: 44px; border-radius: 6px; background: repeating-conic-gradient(#1b1f30 0% 25%, #121521 0% 50%) 50% / 12px 12px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .mapper-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .mapper-fname {
+    font-size: 0.78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mapper-dim { font-size: 0.68rem; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+  .mapper-row select {
+    background: #10121c; color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 5px 6px; font-size: 0.76rem; width: 100%;
+  }
+  .mapper-stage-box {
+    background: #0d0f17; border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .stage-workspace {
+    display: grid; grid-template-columns: minmax(280px, 1.25fr) minmax(200px, 0.85fr);
+    gap: 12px; align-items: start; width: 100%;
+  }
+  @media (max-width: 720px) { .stage-workspace { grid-template-columns: 1fr; } }
+  #composerCanvas {
+    width: 100%; max-width: 480px; aspect-ratio: 2 / 3; justify-self: center;
+    border-radius: 10px; border: 1px solid rgba(78,225,255,0.32);
+    background: repeating-conic-gradient(#191d2e 0% 25%, #111420 0% 50%) 50% / 16px 16px;
+    cursor: grab; touch-action: none;
+  }
+  #composerCanvas:active { cursor: grabbing; }
+  .stage-controls { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+  .stage-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 6px; align-items: center; font-size: 0.76rem; color: var(--muted); }
+  .stage-row input[type=range] { width: 100%; accent-color: var(--cyan); min-width: 70px; }
+  .stage-nudge { display: flex; align-items: center; gap: 3px; }
+  .zorder-list {
+    display: flex; flex-direction: column; gap: 4px; width: 100%;
+    max-height: 360px; overflow-y: auto;
+  }
+  .zorder-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    background: var(--card2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 4px 8px; font-size: 0.78rem; cursor: pointer;
+  }
+  .zorder-row.active { border-color: var(--cyan); background: rgba(78,225,255,0.12); }
+  .zorder-row .z-name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .zorder-row .z-idx { font-size: 0.68rem; color: var(--muted); font-family: ui-monospace, Consolas, monospace; min-width: 18px; }
+  .zorder-row .z-btns { display: flex; gap: 4px; }
+  .rig-align-drawer {
+    margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border);
+    display: none; flex-direction: column; gap: 10px;
+  }
+  .rig-align-drawer.open { display: flex; }
+  .rig-align-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(295px, 1fr)); gap: 12px;
+  }
+  .rig-subcard {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .rig-subcard h3 {
+    margin: 0; font-size: 0.88rem; color: var(--cyan);
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border); padding-bottom: 6px;
+  }
+  #toast {
+    position: fixed; bottom: 18px; right: 18px;
+    background: var(--ok); color: #08150f; font-weight: 700;
+    padding: 10px 16px; border-radius: 10px; font-size: 0.86rem;
+    opacity: 0; transform: translateY(8px); transition: all 180ms ease; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <img src="/logo.png" alt="LiteVTuber" style="width:26px;height:26px;object-fit:contain;" />
+      <span>LiteVTuber Config</span>
+      <span id="ramPill" class="pill">RAM: -- MB</span>
+      <span id="trkPill" class="pill" title="Face Tracker & connection status">Tracker: Auto</span>
+      <a id="updTopBadge" class="pill update" href="#updates" title="A new LiteVTuber version is available!">Update Available</a>
+      <div class="vu-wrap" title="Live Audio Level"><div id="vuFill" class="vu-fill"></div></div>
+    </div>
+    <div class="actions">
+      <button id="freezeBtn" title="Freeze head & body motion while aligning">Freeze Pose</button>
+      <button id="recenterBtn" title="Recenter phone/webcam neutral pose & open-eye baseline">Recenter Tracker</button>
+      <button id="adbBtn" title="Run adb reverse tcp:8765 for Android USB phone tracking">Connect Android USB</button>
+      <button id="saveBtn" class="primary" title="Save all settings to rig.cfg (Ctrl+S)">Save to rig.cfg</button>
+      <button id="reloadBtn">Reload PNGs</button>
+      <a class="btn" href="/">Face Tracker</a>
+      <a class="btn kofi" href="https://ko-fi.com/creaturesdigital" target="_blank" rel="noopener" title="Support LiteVTuber development on Ko-fi">♥ Ko-fi</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- 0. Avatar Library & Importer -->
+    <div class="card wide">
+      <h2>
+        <span>Avatar Library &amp; Layer Alignment</span>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="tiny" id="toggleRigAlignBtn">Live Rig Alignment</button>
+          <button class="tiny" id="openAvFolderBtn">Open Avatars Folder</button>
+        </span>
+      </h2>
+      <p class="sub">Click any avatar to switch live. Import a single transparent PNG (instant PNGTuber) or select multiple modular layer PNGs (<code>body_layer.png</code>, <code>head_layer.png</code>, <code>eye_*.png</code>, <code>mouth_*.png</code>, etc.).</p>
+      <div class="av-grid" id="avatarGrid"></div>
+      <div class="av-dropzone" id="avDropZone">
+        <div class="av-import-bar" style="border-top:none;padding-top:0;">
+          <input id="newAvName" type="text" placeholder="New avatar name (e.g. cyber_fox)" />
+          <button id="importPngBtn">+ Single PNG</button>
+          <button id="importPackBtn">+ Select Multiple Files</button>
+          <button id="importFolderBtn">+ Import Folder</button>
+          <button id="commitImportBtn" class="primary" style="display:none;">Upload &amp; Activate</button>
+          <button id="clearQueueBtn" class="tiny" style="display:none;">Clear</button>
+          <input id="importPngInput" type="file" accept=".png,image/png" style="display:none" />
+          <input id="importPackInput" type="file" multiple="multiple" style="display:none" />
+          <input id="importFolderInput" type="file" webkitdirectory directory multiple="multiple" style="display:none" />
+        </div>
+        <div id="avDropHint" class="sub" style="margin:0;">Drag &amp; drop a PNG, multiple layer PNGs, or an entire avatar folder here (you can also click <b>+ Select Multiple Files</b> repeatedly to combine files from different folders).</div>
+        <div id="mapperPanel" class="mapper-panel">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <span style="font-size:0.84rem;font-weight:700;color:var(--cyan);">Layer Mapper (auto-detected — adjust any role)</span>
+            </div>
+            <div id="mapperList" class="mapper-list"></div>
+          </div>
+          <div id="composerBox" class="mapper-stage-box">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <span style="font-size:0.84rem;font-weight:700;color:var(--text);">Live Stage Preview</span>
+              <div class="seg" id="pvZoomBtns">
+                <button class="tiny active" data-z="1" title="Full avatar view">Full 1×</button>
+                <button class="tiny" data-z="2.6" title="Zoom in on head & face">Face 2.6×</button>
+                <button class="tiny" data-z="4.2" title="Close-up for fine eye/mouth alignment">Close 4.2×</button>
+              </div>
+              <div class="seg">
+                <button class="tiny" id="pvResetBtn">Auto-Fit</button>
+              </div>
+            </div>
+            <div id="pvVariantsBar" style="width:100%;display:none;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 8px;background:#121523;border:1px solid var(--border);border-radius:8px;"></div>
+            <div class="stage-workspace">
+              <canvas id="composerCanvas" width="768" height="1152"></canvas>
+              <div class="stage-controls">
+                <div style="font-size:0.74rem;color:var(--muted);font-weight:600;">Layers (Front → Back)</div>
+                <div class="zorder-list" id="stagePartBtns"></div>
+                <div class="stage-row">
+                  <label>Scale</label>
+                  <input id="partScaleInp" type="range" min="0.01" max="1.20" step="0.001" value="0.50" />
+                  <div class="stage-nudge">
+                    <button class="nudge" id="partScaleMinus" title="−0.002 (Shift: −0.0005)">−</button>
+                    <input id="partScaleVal" class="stage-num" type="number" step="0.001" min="0.01" max="2.00" value="0.500" />
+                    <button class="nudge" id="partScalePlus" title="+0.002 (Shift: +0.0005)">+</button>
+                  </div>
+                </div>
+                <div class="stage-row">
+                  <label>Pos X</label>
+                  <input id="partXInp" type="range" min="0.05" max="0.95" step="0.0005" value="0.50" />
+                  <div class="stage-nudge">
+                    <button class="nudge" id="partXMinus" title="−0.002 (Shift: −0.0005)">−</button>
+                    <input id="partXVal" class="stage-num" type="number" step="0.001" min="0.00" max="1.00" value="0.500" />
+                    <button class="nudge" id="partXPlus" title="+0.002 (Shift: +0.0005)">+</button>
+                  </div>
+                </div>
+                <div class="stage-row">
+                  <label>Pos Y</label>
+                  <input id="partYInp" type="range" min="0.05" max="0.98" step="0.0005" value="0.50" />
+                  <div class="stage-nudge">
+                    <button class="nudge" id="partYMinus" title="−0.002 (Shift: −0.0005)">−</button>
+                    <input id="partYVal" class="stage-num" type="number" step="0.001" min="0.00" max="1.00" value="0.500" />
+                    <button class="nudge" id="partYPlus" title="+0.002 (Shift: +0.0005)">+</button>
+                  </div>
+                </div>
+                <div class="sub" style="margin:0;">Drag to move (<b>Shift+Drag</b> pans when zoomed), scroll scales, type exact values, or use <b>−/+</b> &amp; <b>Arrow keys</b> for 1 px nudges.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Rig & Face Alignment (lives right inside Layer Alignment Studio) -->
+        <div id="rigAlignDrawer" class="rig-align-drawer">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:0.84rem;font-weight:700;color:var(--cyan);">Live Rig &amp; Face Alignment (Active Avatar — updates window in real time)</span>
+            <span class="sub" style="margin:0;">Click <b>Save to rig.cfg</b> in the top bar to save tweaks.</span>
+          </div>
+          <div class="rig-align-grid">
+            <div class="rig-subcard">
+              <h3><span>Head Placement &amp; Scale</span><button class="tiny" id="resetHeadBtn">Zero Offset</button></h3>
+              <p class="sub">Moves &amp; scales the entire locked head + eyes + mouth + bangs together.</p>
+              <div id="headSliders"></div>
+            </div>
+            <div class="rig-subcard">
+              <h3><span>Eyes Alignment</span></h3>
+              <p class="sub">Move both eyes symmetrically along the face tilt, or fine-tune each eye below.</p>
+              <div id="eyeMacroSliders"></div>
+              <details>
+                <summary>Fine Left / Right Eye Sliders</summary>
+                <div id="eyeFineSliders" style="display:flex;flex-direction:column;gap:8px;"></div>
+              </details>
+            </div>
+            <div class="rig-subcard">
+              <h3><span>Mouth &amp; Blush Alignment</span></h3>
+              <div id="mouthSliders"></div>
+              <details>
+                <summary>Blush Cheek Positions</summary>
+                <div id="blushSliders" style="display:flex;flex-direction:column;gap:8px;"></div>
+              </details>
+            </div>
+            <div class="rig-subcard">
+              <h3><span>Live Layer Order (Front → Back)</span><button class="tiny" id="resetOrderBtn">Reset Default</button></h3>
+              <p class="sub">Top draws in front of lower layers (e.g. move <b>Body</b> above <b>Head</b> to tuck neck behind collar).</p>
+              <div id="liveOrderList" class="zorder-list" style="max-height:260px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. Live Test Overrides & Scene -->
+    <div class="card">
+      <h2><span>Test Expressions & Scene</span><button class="tiny" id="clearTestBtn">Resume Auto</button></h2>
+      <p class="sub">Lock any eye or mouth sprite while aligning, then click Resume Auto.</p>
+
+      <div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:5px;">Test Eyes</div>
+        <div class="seg" id="eyeBtns">
+          <button data-v="-1">Auto</button>
+          <button data-v="0">Open</button>
+          <button data-v="1">Happy ^ ^</button>
+          <button data-v="2">Smug</button>
+          <button data-v="3">Closed</button>
+          <button data-v="4">Wink L</button>
+          <button data-v="5">Wink R</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:5px;">Test Mouth</div>
+        <div class="seg" id="mouthBtns">
+          <button data-v="-1">Auto</button>
+          <button data-v="0">Closed</button>
+          <button data-v="7">Smile</button>
+          <button data-v="1">Small</button>
+          <button data-v="2">Ah</button>
+          <button data-v="3">Oh</button>
+          <button data-v="4">Cat :3</button>
+          <button data-v="5">Blep :P</button>
+          <button data-v="6">Fangs :D</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:5px;">Mood Preset</div>
+        <div class="seg" id="moodBtns">
+          <button data-v="1">1 Normal</button>
+          <button data-v="2">2 Happy</button>
+          <button data-v="3">3 Hyped</button>
+          <button data-v="4">4 Cozy</button>
+          <button data-v="5">5 Chaos</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-bottom:5px;">Background & Overlays</div>
+        <div class="seg" id="bgBtns">
+          <button data-v="0">Dark Preview</button>
+          <button data-v="1">Transparent (OBS)</button>
+          <button data-v="2">Chroma Green</button>
+        </div>
+        <div class="seg" style="margin-top:6px;">
+          <button id="tentToggle">Back FX: ON</button>
+          <button id="hudToggle">HUD: ON</button>
+          <button id="topmostToggle" title="Keep LiteVTuber window pinned above other windows">Always On Top: OFF</button>
+          <button id="keepMinToggle" title="When ON, clicking Minimize sends LiteVTuber behind other windows so OBS never freezes">OBS Minimize: ON</button>
+        </div>
+        <p class="sub" style="margin-top:8px;">Global in-game hotkeys: <code>Ctrl+Alt+1–5</code> Moods • <code>Ctrl+Alt+T</code> Back FX. Click <b>Save to rig.cfg</b> to save startup Audio/BG/HUD settings.</p>
+      </div>
+    </div>
+
+    <!-- 5. Audio & Motion -->
+    <div class="card">
+      <h2><span>Audio & Motion</span></h2>
+      <div class="seg">
+        <button id="audioModeBtn">Audio: STREAM Loopback</button>
+        <button id="voiceFilterBtn">Voice Filter: ON</button>
+        <button id="linkBodyBtn" title="When ON, the body gently sways and leans along with head motion. When OFF, the body stays stationary.">Link Head → Body: ON</button>
+      </div>
+      <div id="devLabel" class="sub" style="margin-top:0;">Device: —</div>
+      <div id="audioMotionSliders"></div>
+    </div>
+
+    <!-- 6. Animated Back FX (Wings, Tails, Ribbons, Flames, Tentacles, etc.) -->
+    <div class="card">
+      <h2>
+        <span style="display:inline-flex;align-items:center;gap:7px;">Animated Back FX <span id="tentCardPill" class="pill">OFF</span></span>
+        <span style="display:inline-flex;gap:6px;">
+          <button class="tiny" id="openFxFolderBtn" title="Open assets/fx/ folder to add custom PNG packs">FX Folder</button>
+          <button class="tiny" id="resetTentBtn">Reset All</button>
+          <button class="tiny" id="tentCollapseBtn">Show</button>
+        </span>
+      </h2>
+      <div id="tentCardBody" class="card-body collapsed">
+        <p class="sub">Choose any built-in or custom animated waving element behind your avatar (wings, ribbons, tails, flames, vines, neon tentacles, etc.). Drop PNGs into <code>assets/fx/</code> or upload below.</p>
+        <div class="fx-select-row">
+          <span id="fxSwatch" class="fx-badge-dot"></span>
+          <select id="fxPackSelect" aria-label="Animated Back FX Pack"></select>
+          <button class="tiny" id="refreshFxBtn" title="Rescan assets/fx/ and built-in packs">↻ Refresh</button>
+          <button class="tiny" id="deleteFxBtn" title="Delete selected custom FX pack" style="display:none;">Delete</button>
+        </div>
+        <div class="av-import-bar" style="padding-top:4px;border-top:none;">
+          <input id="newFxName" type="text" placeholder="Custom FX name (e.g. angel_wings)" style="min-width:150px;flex:1;" />
+          <button class="tiny" id="uploadFxBtn">+ Upload 1–5 PNGs</button>
+          <input id="uploadFxInput" type="file" accept=".png,image/png" multiple="multiple" style="display:none;" />
+        </div>
+        <div id="tentacleSliders"></div>
+        <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:0.82rem;color:var(--cyan);font-weight:600;">Individual FX Element <span id="fxSlotHint" style="color:var(--muted);font-weight:400;font-size:0.74rem;">(click a thumbnail to flash it on screen)</span></span>
+            <span style="display:inline-flex;gap:5px;">
+              <button class="tiny" id="toggleOneTentBtn" title="Hide or show this single FX element">Hide</button>
+              <button class="tiny" id="resetOneTentBtn">Reset Selected</button>
+            </span>
+          </div>
+          <div class="fx-slot-grid" id="tentSlotBtns"></div>
+          <div id="tentIndSliders" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7. Seat Selector & Placement -->
+    <div class="card">
+      <h2>
+        <span style="display:inline-flex;align-items:center;gap:7px;">Seat &amp; Props <span id="seatCardPill" class="pill">None</span></span>
+        <span style="display:inline-flex;gap:6px;">
+          <button class="tiny" id="openSeatFolderBtn" title="Open assets/seats/ folder">Seats Folder</button>
+          <button class="tiny" id="resetSeatBtn">Reset</button>
+          <button class="tiny" id="seatCollapseBtn">Show</button>
+        </span>
+      </h2>
+      <div id="seatCardBody" class="card-body collapsed">
+        <p class="sub">Choose a seat or static prop behind/around your avatar, or upload 1 transparent PNG (or up to 3 layered PNGs: <code>bg</code> / <code>front</code> / <code>arm</code>).</p>
+        <div class="fx-select-row">
+          <select id="seatSelect" aria-label="Seat and Props Selector"></select>
+          <button class="tiny" id="refreshSeatBtn" title="Rescan assets/seats/ folder">↻ Refresh</button>
+          <button class="tiny" id="deleteSeatBtn" title="Delete selected custom seat/prop" style="display:none;">Delete</button>
+        </div>
+        <div class="av-import-bar" style="padding-top:4px;border-top:none;">
+          <input id="newSeatName" type="text" placeholder="Custom seat/prop name (e.g. gaming_chair)" style="min-width:150px;flex:1;" />
+          <button class="tiny" id="uploadSeatBtn">+ Upload PNG(s)</button>
+          <input id="uploadSeatInput" type="file" accept=".png,image/png" multiple="multiple" style="display:none;" />
+        </div>
+        <div id="seatSliders"></div>
+      </div>
+    </div>
+
+    <!-- 7b. OBS Setup & Hotkeys Quick Reference -->
+    <div class="card wide">
+      <details>
+        <summary style="color:var(--cyan);font-weight:700;font-size:0.92rem;">OBS Setup, Face Tracker &amp; Hotkeys Quick Reference</summary>
+        <div class="help-grid">
+          <div class="help-box">
+            <h4>Transparent OBS Capture</h4>
+            1. Set Background to <b>Transparent (OBS)</b> (or press <code>B</code>) and hide HUD (<code>H</code>).<br/>
+            2. In OBS, add <b>Game Capture</b> → <i>Capture specific window</i> → <code>LiteVTuber.exe</code>.<br/>
+            3. Check <b>Allow Transparency</b>. Drag anywhere on the avatar canvas to reposition the window.
+          </div>
+          <div class="help-box">
+            <h4>Webcam &amp; Phone Face Tracking</h4>
+            • Click <b>Face Tracker</b> in the top bar for PC webcam tracking — it stays active even when you switch browser tabs.<br/>
+            • For Android USB tracking, enable USB Debugging, click <b>Connect Android USB</b>, and open <code>http://localhost:8765</code> on your phone.
+          </div>
+          <div class="help-box">
+            <h4>Shortcuts &amp; Global Hotkeys</h4>
+            <code>Right-Click</code> Menu &nbsp;•&nbsp; <code>Left-Drag</code> Move Window<br/>
+            <code>C</code> Live Config &nbsp;•&nbsp; <code>M</code> Mic / Stream Audio &nbsp;•&nbsp; <code>V</code> Voice Filter<br/>
+            <code>B</code> Cycle BG &nbsp;•&nbsp; <code>H</code> Toggle HUD &nbsp;•&nbsp; <code>T</code> Back FX &nbsp;•&nbsp; <code>R</code> Reload<br/>
+            <code>Ctrl+Alt+1–5</code> In-game Moods &nbsp;•&nbsp; <code>Ctrl+Alt+T</code> In-game Back FX &nbsp;•&nbsp; <code>Ctrl+S</code> Save Config
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- 8. App Updates -->
+    <div class="card wide" id="updates">
+      <h2>
+        <span>App Updates</span>
+        <span id="updVersionPill" class="pill">v1.1.0</span>
+      </h2>
+      <p class="sub">Checks automatically for new LiteVTuber releases and updates in one click without touching your avatars or saved configs.</p>
+      <div class="upd-bar">
+        <button id="updCheckBtn">Check for Updates</button>
+        <button id="updInstallBtn" class="primary" style="display:none;">Download &amp; Install Update</button>
+        <a id="updReleaseLink" class="btn" href="#" target="_blank" rel="noopener" style="display:none;">View Release Notes</a>
+        <a class="btn kofi" href="https://ko-fi.com/creaturesdigital" target="_blank" rel="noopener" style="margin-left:auto;">♥ Support on Ko-fi</a>
+      </div>
+      <div class="upd-status">
+        <div id="updMsg" style="font-weight:600;color:var(--text);">Checking update configuration…</div>
+        <div id="updProgWrap" class="upd-prog-wrap"><div id="updProgFill" class="upd-prog-fill"></div></div>
+        <pre id="updNotes" class="upd-notes" style="display:none;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Saved to assets/rig.cfg!</div>
+
+<script>
+let cfg = {};
+let sendTimer = null;
+let pending = {};
+let hasUnsavedChanges = false;
+const EPHEMERAL_KEYS = new Set(["test_eye", "test_mouth", "freeze_motion", "mood", "always_on_top", "keep_alive_minimize", "highlight_fx"]);
+
+function setUnsavedState(dirty) {
+  hasUnsavedChanges = !!dirty;
+  const sb = document.getElementById("saveBtn");
+  if (!sb) return;
+  sb.classList.toggle("dirty", hasUnsavedChanges);
+  sb.textContent = hasUnsavedChanges ? "Save to rig.cfg •" : "Save to rig.cfg";
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+async function flushPendingConfig() {
+  if (sendTimer) {
+    clearTimeout(sendTimer);
+    sendTimer = null;
+  }
+  if (!Object.keys(pending).length) return;
+  const body = JSON.stringify(pending);
+  pending = {};
+  try {
+    await fetch("/api/config", { method: "POST", headers: {"Content-Type": "application/json"}, body });
+  } catch {}
+}
+
+function queuePatch(patch) {
+  Object.assign(cfg, patch);
+  Object.assign(pending, patch);
+  if (Object.keys(patch).some(k => !EPHEMERAL_KEYS.has(k))) setUnsavedState(true);
+  if (typeof syncLiveRigToPreview === "function") syncLiveRigToPreview(patch);
+  if (!sendTimer) {
+    sendTimer = setTimeout(() => { flushPendingConfig(); }, 24);
+  }
+}
+
+const sliderRegistry = {};
+
+function addSlider(parent, key, label, min, max, step, digits = 3, onCustom = null, noRange = false) {
+  const row = document.createElement("div");
+  row.className = noRange ? "row compact" : "row";
+  const lbl = document.createElement("label");
+  lbl.textContent = label;
+  const fineStep = Math.min(step, step >= 0.1 ? step * 0.5 : step * 0.5);
+  let rangeInp = null;
+  if (!noRange) {
+    rangeInp = document.createElement("input");
+    rangeInp.type = "range"; rangeInp.min = min; rangeInp.max = max; rangeInp.step = fineStep;
+  }
+
+  const vbox = document.createElement("div");
+  vbox.className = "valbox";
+  const bMinus = document.createElement("button");
+  bMinus.className = "nudge"; bMinus.textContent = "−";
+  bMinus.title = `−${step} (Shift: −${fineStep})`;
+  const num = document.createElement("input");
+  num.type = "number"; num.className = "num-inp";
+  num.min = min; num.max = max; num.step = fineStep;
+  const bPlus = document.createElement("button");
+  bPlus.className = "nudge"; bPlus.textContent = "+";
+  bPlus.title = `+${step} (Shift: +${fineStep})`;
+  vbox.append(bMinus, num, bPlus);
+
+  let curVal = min;
+  const applyVal = (v, send = true) => {
+    if (Number.isNaN(v)) return;
+    v = Math.max(min, Math.min(max, v));
+    curVal = v;
+    if (rangeInp) rangeInp.value = v;
+    if (document.activeElement !== num) num.value = Number(v).toFixed(digits);
+    if (send) {
+      if (onCustom) onCustom(v);
+      else queuePatch({ [key]: v });
+    }
+  };
+
+  if (rangeInp) rangeInp.oninput = () => applyVal(parseFloat(rangeInp.value), true);
+  num.oninput = () => {
+    const parsed = parseFloat(num.value);
+    if (!Number.isNaN(parsed)) applyVal(parsed, true);
+  };
+  num.onchange = () => { applyVal(parseFloat(num.value), true); num.value = Number(curVal).toFixed(digits); };
+  num.onkeydown = (e) => { if (e.key === "Enter") { applyVal(parseFloat(num.value), true); num.blur(); } };
+  bMinus.onclick = (e) => applyVal(curVal - (e.shiftKey ? fineStep : step), true);
+  bPlus.onclick = (e) => applyVal(curVal + (e.shiftKey ? fineStep : step), true);
+
+  if (rangeInp) row.append(lbl, rangeInp, vbox);
+  else row.append(lbl, vbox);
+  parent.appendChild(row);
+  sliderRegistry[key] = { applyVal, inp: rangeInp || num, span: num };
+}
+
+function addStepper(parent, key, label, min, max, step, digits = 3, onCustom = null) {
+  addSlider(parent, key, label, min, max, step, digits, onCustom, true);
+}
+
+// Compute macro eye center/spacing from eye_l and eye_r
+function syncEyeMacrosFromCfg() {
+  const cx = (cfg.eye_l_x + cfg.eye_r_x) * 0.5;
+  const cy = (cfg.eye_l_y + cfg.eye_r_y) * 0.5;
+  const sp = Math.hypot(cfg.eye_r_x - cfg.eye_l_x, cfg.eye_r_y - cfg.eye_l_y);
+  sliderRegistry._eye_cx.applyVal(cx, false);
+  sliderRegistry._eye_cy.applyVal(cy, false);
+  sliderRegistry._eye_sp.applyVal(sp, false);
+  sliderRegistry._eye_sz.applyVal(cfg.eye_l_w, false);
+}
+
+function applyEyeMacro() {
+  const cx = parseFloat(sliderRegistry._eye_cx.inp.value);
+  const cy = parseFloat(sliderRegistry._eye_cy.inp.value);
+  const sp = parseFloat(sliderRegistry._eye_sp.inp.value);
+  const sz = parseFloat(sliderRegistry._eye_sz.inp.value);
+  const ang = (cfg.face_angle_deg ?? 0) * Math.PI / 180;
+  const dx = Math.cos(ang) * sp * 0.5;
+  const dy = Math.sin(ang) * sp * 0.5 * (1024 / 1536);
+  const curRatio = (cfg.eye_l_w > 0.005 && cfg.eye_l_h > 0.002) ? (cfg.eye_l_h / cfg.eye_l_w) : 0.45;
+  const aspectH = sz * Math.max(0.18, Math.min(0.85, curRatio));
+  const patch = {
+    eye_l_x: +(cx - dx).toFixed(4),
+    eye_l_y: +(cy - dy).toFixed(4),
+    eye_r_x: +(cx + dx).toFixed(4),
+    eye_r_y: +(cy + dy).toFixed(4),
+    eye_l_w: +sz.toFixed(4),
+    eye_r_w: +sz.toFixed(4),
+    eye_l_h: +aspectH.toFixed(4),
+    eye_r_h: +aspectH.toFixed(4),
+  };
+  for (const [k, v] of Object.entries(patch)) {
+    if (sliderRegistry[k]) sliderRegistry[k].applyVal(v, false);
+  }
+  queuePatch(patch);
+}
+
+// Build Live Rig & Face Alignment numeric steppers (no jumpy range sliders!)
+const headEl = document.getElementById("headSliders");
+addStepper(headEl, "head_off_x",   "Head Offset X",   -0.25, 0.25, 0.002, 3);
+addStepper(headEl, "head_off_y",   "Head Offset Y",   -0.25, 0.25, 0.002, 3);
+addStepper(headEl, "head_scale",   "Head Scale",       0.55, 1.45, 0.005, 3);
+addStepper(headEl, "head_rot_deg", "Head Tilt (°)",   -25.0, 25.0, 0.5,   1);
+addStepper(headEl, "head_pivot_x", "Neck Pivot X",     0.20, 0.80, 0.002, 3);
+addStepper(headEl, "head_pivot_y", "Neck Pivot Y",     0.05, 0.70, 0.002, 3);
+
+const eyeMacroEl = document.getElementById("eyeMacroSliders");
+addStepper(eyeMacroEl, "_eye_cx", "Both Eyes X",       0.20, 0.80, 0.002, 3, () => applyEyeMacro());
+addStepper(eyeMacroEl, "_eye_cy", "Both Eyes Y",       0.03, 0.55, 0.002, 3, () => applyEyeMacro());
+addStepper(eyeMacroEl, "_eye_sp", "Eye Spacing",       0.02, 0.25, 0.002, 3, () => applyEyeMacro());
+addStepper(eyeMacroEl, "_eye_sz", "Both Eyes Size",    0.015, 0.18, 0.002, 3, () => applyEyeMacro());
+addStepper(eyeMacroEl, "face_angle_deg", "Face Angle (°)", -40, 40, 0.5, 1, (v) => {
+  cfg.face_angle_deg = v;
+  queuePatch({ face_angle_deg: v });
+  applyEyeMacro();
+});
+
+const eyeFineEl = document.getElementById("eyeFineSliders");
+addStepper(eyeFineEl, "eye_l_x", "Left Eye X",  0.15, 0.80, 0.001, 3);
+addStepper(eyeFineEl, "eye_l_y", "Left Eye Y",  0.03, 0.55, 0.001, 3);
+addStepper(eyeFineEl, "eye_l_w", "Left Eye W",  0.015, 0.20, 0.001, 3);
+addStepper(eyeFineEl, "eye_l_h", "Left Eye H",  0.005, 0.14, 0.001, 3);
+addStepper(eyeFineEl, "eye_r_x", "Right Eye X", 0.20, 0.85, 0.001, 3);
+addStepper(eyeFineEl, "eye_r_y", "Right Eye Y", 0.03, 0.55, 0.001, 3);
+addStepper(eyeFineEl, "eye_r_w", "Right Eye W", 0.015, 0.20, 0.001, 3);
+addStepper(eyeFineEl, "eye_r_h", "Right Eye H", 0.005, 0.14, 0.001, 3);
+
+const mouthEl = document.getElementById("mouthSliders");
+addStepper(mouthEl, "mouth_x",     "Mouth X",            0.20, 0.80, 0.001, 3);
+addStepper(mouthEl, "mouth_y",     "Mouth Y",            0.04, 0.55, 0.001, 3);
+addStepper(mouthEl, "mouth_h",     "Mouth Size",         0.005, 0.16, 0.001, 3);
+addStepper(mouthEl, "blush_scale", "Blush Size (0=Off)", 0.00, 2.50, 0.05,  2);
+
+const blushEl = document.getElementById("blushSliders");
+addStepper(blushEl, "cheek_l_x", "Left Blush X",  0.20, 0.75, 0.002, 3);
+addStepper(blushEl, "cheek_l_y", "Left Blush Y",  0.04, 0.55, 0.002, 3);
+addStepper(blushEl, "cheek_r_x", "Right Blush X", 0.25, 0.80, 0.002, 3);
+addStepper(blushEl, "cheek_r_y", "Right Blush Y", 0.04, 0.55, 0.002, 3);
+
+const amEl = document.getElementById("audioMotionSliders");
+addSlider(amEl, "audio_gain",     "Audio Gain",     0.5, 10.0, 0.1,  1);
+addSlider(amEl, "noise_floor",    "Noise Gate",     0.0, 0.12, 0.002,3);
+addSlider(amEl, "head_motion",    "Head Motion",    0.0, 2.0,  0.05, 2);
+addSlider(amEl, "head_yaw",       "Head Yaw (0=Off)", 0.0, 2.0, 0.05, 2);
+addSlider(amEl, "body_bounce",    "Voice Bounce",   0.0, 2.0,  0.05, 2);
+addSlider(amEl, "blink_thresh",   "Blink Threshold", 0.25, 0.85, 0.02, 2);
+addSlider(amEl, "wink_sens",      "Wink Sensitivity",0.00, 1.00, 0.05, 2);
+addSlider(amEl, "smile_thresh",   "Smile Threshold", 0.10, 0.80, 0.02, 2);
+
+const tentEl = document.getElementById("tentacleSliders");
+addSlider(tentEl, "tentacle_off_x",  "All X Offset",     -1.20, 1.20, 0.01,  3);
+addSlider(tentEl, "tentacle_off_y",  "All Y Offset",     -1.20, 1.20, 0.01,  3);
+addSlider(tentEl, "tentacle_spread", "Left/Right Spread",-0.80, 0.80, 0.01,  3);
+addSlider(tentEl, "tentacle_scale",  "All Size",          0.00, 3.00, 0.02,  2);
+addSlider(tentEl, "tentacle_speed",  "Wave Speed",        0.00, 2.50, 0.05,  2);
+
+let activeTentSlot = 0;
+let fxThumbBust = Date.now();
+const FX_SLOT_POS_LABELS = ["#1 Up-R", "#2 Up-L", "#3 Mid-L", "#4 Low-R", "#5 Low-L"];
+const tentIndEl = document.getElementById("tentIndSliders");
+addSlider(tentIndEl, "_ti_x",     "Position X",    -1.80, 1.80, 0.01,  3, (v) => queuePatch({ [`t${activeTentSlot}_x`]: v, highlight_fx: activeTentSlot }));
+addSlider(tentIndEl, "_ti_y",     "Position Y",    -1.80, 1.80, 0.01,  3, (v) => queuePatch({ [`t${activeTentSlot}_y`]: v, highlight_fx: activeTentSlot }));
+addSlider(tentIndEl, "_ti_ang",   "Rotation (°)",  -180.0, 180.0, 1.0, 0, (v) => queuePatch({ [`t${activeTentSlot}_ang`]: v, highlight_fx: activeTentSlot }));
+addSlider(tentIndEl, "_ti_scale", "Size (0=Hide)",  0.00, 4.00, 0.02,  2, (v) => {
+  queuePatch({ [`t${activeTentSlot}_scale`]: v, highlight_fx: activeTentSlot });
+  syncIndividualTentacleUI();
+});
+
+function syncIndividualTentacleUI() {
+  const slots = Array.isArray(cfg.fx_slots) && cfg.fx_slots.length === 5
+    ? cfg.fx_slots
+    : [0,1,2,3,4].map(i => ({ slot: i, active: true, flip: (i === 1 || i === 4), name: "" }));
+  // If current active slot is empty, auto-select the first active slot
+  if (!slots[activeTentSlot]?.active) {
+    const firstAct = slots.find(s => s.active);
+    if (firstAct) activeTentSlot = firstAct.slot;
+  }
+
+  const box = document.getElementById("tentSlotBtns");
+  if (box) {
+    box.innerHTML = "";
+    for (let i = 0; i < 5; i++) {
+      const m = slots[i] || { slot: i, active: false, flip: false, name: "" };
+      const sc = Number(cfg[`t${i}_scale`] ?? 1);
+      const isHidden = m.active && sc <= 0.01;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fx-slot-card" + (i === activeTentSlot ? " active" : "");
+      btn.disabled = !m.active;
+      btn.title = m.active
+        ? `${FX_SLOT_POS_LABELS[i]} — ${m.name || "Element"} (click to select & flash on screen)`
+        : `${FX_SLOT_POS_LABELS[i]} — Empty (this FX pack has fewer PNGs)`;
+
+      const th = document.createElement("div");
+      th.className = "fx-slot-thumb";
+      if (m.active) {
+        const im = document.createElement("img");
+        im.src = `/api/fx/slot-thumb?slot=${i}&t=${fxThumbBust}`;
+        im.alt = FX_SLOT_POS_LABELS[i];
+        if (m.flip) im.className = "flipped";
+        th.appendChild(im);
+      } else {
+        th.textContent = "Empty";
+      }
+
+      const lbl = document.createElement("div");
+      lbl.className = "fx-slot-lbl";
+      lbl.textContent = FX_SLOT_POS_LABELS[i];
+
+      const sub = document.createElement("div");
+      sub.className = "fx-slot-sub";
+      sub.textContent = m.active ? (m.name ? m.name.replace(/\.png$/i, "") : "Active") : "—";
+
+      btn.append(th, lbl, sub);
+      if (isHidden) {
+        const badge = document.createElement("span");
+        badge.className = "fx-slot-off";
+        badge.textContent = "OFF";
+        btn.appendChild(badge);
+      }
+      if (m.active) {
+        btn.onclick = () => {
+          activeTentSlot = i;
+          syncIndividualTentacleUI();
+          queuePatch({ highlight_fx: i });
+        };
+      }
+      box.appendChild(btn);
+    }
+  }
+
+  const s = activeTentSlot;
+  const curScale = Number(cfg[`t${s}_scale`] ?? 1);
+  sliderRegistry._ti_x.applyVal(cfg[`t${s}_x`] ?? 0, false);
+  sliderRegistry._ti_y.applyVal(cfg[`t${s}_y`] ?? 0, false);
+  sliderRegistry._ti_ang.applyVal(cfg[`t${s}_ang`] ?? 0, false);
+  sliderRegistry._ti_scale.applyVal(curScale, false);
+
+  const togBtn = document.getElementById("toggleOneTentBtn");
+  if (togBtn) {
+    const isOff = curScale <= 0.01;
+    togBtn.textContent = isOff ? `Show ${FX_SLOT_POS_LABELS[s]}` : `Hide ${FX_SLOT_POS_LABELS[s]}`;
+    togBtn.classList.toggle("active", isOff);
+  }
+}
+
+document.getElementById("toggleOneTentBtn").onclick = () => {
+  const s = activeTentSlot;
+  const cur = Number(cfg[`t${s}_scale`] ?? 1);
+  const next = cur <= 0.01 ? 1.0 : 0.0;
+  queuePatch({ [`t${s}_scale`]: next, highlight_fx: next > 0 ? s : -1 });
+  syncIndividualTentacleUI();
+};
+
+const tentSwatches = {
+  green:   "#24e552",
+  magenta: "#ff3898",
+  violet:  "#9b4dff",
+  blue:    "#327bff",
+  cyan:    "#22e5f5",
+  red:     "#ff3342",
+  gold:    "#ffb824"
+};
+
+function renderTentacleColorButtons() {
+  const sel = document.getElementById("fxPackSelect");
+  const swEl = document.getElementById("fxSwatch");
+  const delBtn = document.getElementById("deleteFxBtn");
+  if (!sel) return;
+
+  const customList = Array.isArray(cfg.fx_custom_packs) ? cfg.fx_custom_packs : [];
+  const builtinList = Array.isArray(cfg.fx_builtin_packs) && cfg.fx_builtin_packs.length
+    ? cfg.fx_builtin_packs
+    : (Array.isArray(cfg.tentacle_colors) ? cfg.tentacle_colors.filter(n => !customList.includes(n)) : ["green"]);
+  const cur = cfg.tentacle_color || (customList[0] || builtinList[0] || "green");
+
+  sel.innerHTML = "";
+  if (customList.length) {
+    const og = document.createElement("optgroup");
+    og.label = "Custom Back FX (assets/fx/)";
+    for (const name of customList) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = "✦ " + formatSeatLabel(name);
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+  if (builtinList.length) {
+    const og = document.createElement("optgroup");
+    og.label = "Built-in Neon Tentacles";
+    for (const name of builtinList) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = formatSeatLabel(name) + " (Neon Tentacles)";
+      og.appendChild(opt);
+    }
+    sel.appendChild(og);
+  }
+  if (![...sel.options].some(o => o.value === cur)) {
+    const opt = document.createElement("option");
+    opt.value = cur;
+    opt.textContent = formatSeatLabel(cur);
+    sel.appendChild(opt);
+  }
+  sel.value = cur;
+
+  const isCustom = customList.includes(cur);
+  if (delBtn) delBtn.style.display = isCustom ? "inline-flex" : "none";
+  if (swEl) {
+    const sw = !isCustom && tentSwatches[cur.toLowerCase()];
+    if (sw) {
+      swEl.textContent = "";
+      swEl.style.background = sw;
+      swEl.style.boxShadow = `0 0 8px ${sw}`;
+    } else {
+      swEl.style.background = "transparent";
+      swEl.style.boxShadow = "none";
+      swEl.textContent = "✦";
+    }
+  }
+}
+
+document.getElementById("fxPackSelect").onchange = async (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  cfg.tentacle_color = name;
+  const patch = { tentacle_color: name };
+  if (!cfg.show_tentacles) {
+    cfg.show_tentacles = 1;
+    patch.show_tentacles = 1;
+  }
+  queuePatch(patch);
+  await flushPendingConfig();
+  renderTentacleColorButtons();
+  refreshToggleButtons();
+  // Give C++ a frame to reload the new pack's textures, then refresh slot thumbnails!
+  setTimeout(async () => {
+    fxThumbBust = Date.now();
+    try {
+      const r = await fetch("/api/config");
+      const fresh = await r.json();
+      if (fresh.fx_slots) { cfg.fx_slots = fresh.fx_slots; syncIndividualTentacleUI(); }
+    } catch {}
+  }, 140);
+};
+
+document.getElementById("refreshFxBtn").onclick = async () => {
+  await loadConfig();
+  showToast("Refreshed Back FX pack list from disk!");
+};
+
+document.getElementById("deleteFxBtn").onclick = async () => {
+  const cur = cfg.tentacle_color;
+  if (!cur || !(cfg.fx_custom_packs || []).includes(cur)) return;
+  if (!confirm(`Delete custom Back FX pack "${formatSeatLabel(cur)}" from assets/fx/?`)) return;
+  const res = await fetch("/api/fx/delete", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pack: cur })
+  });
+  const d = await res.json();
+  if (d.ok) {
+    showToast(`Deleted Back FX "${formatSeatLabel(cur)}"`);
+    await loadConfig();
+  } else {
+    showToast(d.msg || "Could not delete FX pack");
+  }
+};
+
+const seatEl = document.getElementById("seatSliders");
+addSlider(seatEl, "seat_off_x", "Seat Offset X", -1.20, 1.20, 0.01,  3);
+addSlider(seatEl, "seat_off_y", "Seat Offset Y", -1.20, 1.20, 0.01,  3);
+addSlider(seatEl, "seat_scale", "Seat Scale",     0.20, 2.50, 0.01,  2);
+
+function formatSeatLabel(name) {
+  if (!name || name === "none") return "None (Off)";
+  return name.replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function renderSeatButtons() {
+  const sel = document.getElementById("seatSelect");
+  const delBtn = document.getElementById("deleteSeatBtn");
+  if (!sel) return;
+  const list = Array.isArray(cfg.seats) && cfg.seats.length ? cfg.seats : ["none"];
+  const cur = cfg.seat || "none";
+  sel.innerHTML = "";
+  for (const name of list) {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = (name !== "none" && name !== "velvet_bench") ? ("✦ " + formatSeatLabel(name)) : formatSeatLabel(name);
+    sel.appendChild(opt);
+  }
+  if (![...sel.options].some(o => o.value === cur)) {
+    const opt = document.createElement("option");
+    opt.value = cur;
+    opt.textContent = formatSeatLabel(cur);
+    sel.appendChild(opt);
+  }
+  sel.value = cur;
+  if (delBtn) delBtn.style.display = (cur && cur !== "none" && cur !== "velvet_bench") ? "inline-flex" : "none";
+}
+
+document.getElementById("seatSelect").onchange = (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  cfg.seat = name;
+  queuePatch({ seat: name });
+  renderSeatButtons();
+  refreshToggleButtons();
+};
+
+document.getElementById("openSeatFolderBtn").onclick = async () => {
+  await fetch("/api/seats/open-folder", { method: "POST" });
+};
+
+document.getElementById("refreshSeatBtn").onclick = async () => {
+  await loadConfig();
+  showToast("Refreshed Seat & Props list from disk!");
+};
+
+document.getElementById("deleteSeatBtn").onclick = async () => {
+  const cur = cfg.seat;
+  if (!cur || cur === "none" || cur === "velvet_bench") return;
+  if (!confirm(`Delete custom seat/prop "${formatSeatLabel(cur)}" from assets/seats/?`)) return;
+  const res = await fetch("/api/seats/delete", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: cur })
+  });
+  const d = await res.json();
+  if (d.ok) {
+    showToast(`Deleted "${formatSeatLabel(cur)}"`);
+    await loadConfig();
+  } else {
+    showToast(d.msg || "Could not delete seat/prop");
+  }
+};
+
+document.getElementById("uploadSeatBtn").onclick = () => {
+  const inp = document.getElementById("uploadSeatInput");
+  inp.value = "";
+  inp.click();
+};
+
+document.getElementById("uploadSeatInput").onchange = async (e) => {
+  const files = Array.from(e.target.files || []).filter(f => /\.png$/i.test(f.name)).slice(0, 3);
+  if (!files.length) return;
+  const nameEl = document.getElementById("newSeatName");
+  const baseDefault = files[0].name.replace(/\.png$/i, "").replace(/[_-]?(bg|back|front|seat|arm)$/i, "") || "custom_seat";
+  const seatName = slugifyAvatarName(nameEl.value.trim() || baseDefault);
+  if (!seatName || seatName === "none") { showToast("Enter a valid seat/prop name"); return; }
+
+  showToast(`Uploading ${files.length} seat/prop PNG${files.length > 1 ? "s" : ""}…`);
+  let okCount = 0;
+  if (files.length === 1) {
+    const buf = await files[0].arrayBuffer();
+    const res = await fetch(`/api/seats/upload?name=${encodeURIComponent(seatName)}&role=single&reset=1`, {
+      method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: buf
+    });
+    const d = await res.json();
+    if (d.ok) okCount++;
+  } else {
+    // Assign bg / front / arm roles intelligently by filename
+    const assigned = [];
+    const used = new Set();
+    for (const f of files) {
+      const low = f.name.toLowerCase();
+      let role = "";
+      if (/(front|fore|overlay|desk)/.test(low) && !used.has("front")) role = "front";
+      else if (/(arm|rest)/.test(low) && !used.has("arm")) role = "arm";
+      else if (/(bg|back|chair|bench|couch|throne)/.test(low) && !used.has("bg")) role = "bg";
+      assigned.push({ file: f, role });
+      if (role) used.add(role);
+    }
+    const fallbacks = ["bg", "front", "arm"];
+    for (const item of assigned) {
+      if (!item.role) {
+        const next = fallbacks.find(r => !used.has(r)) || "bg";
+        item.role = next;
+        used.add(next);
+      }
+    }
+    for (let i = 0; i < assigned.length; i++) {
+      const buf = await assigned[i].file.arrayBuffer();
+      const res = await fetch(`/api/seats/upload?name=${encodeURIComponent(seatName)}&role=${encodeURIComponent(assigned[i].role)}&reset=${i === 0 ? 1 : 0}`, {
+        method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: buf
+      });
+      const d = await res.json();
+      if (d.ok) okCount++;
+    }
+  }
+  if (okCount > 0) {
+    nameEl.value = "";
+    cfg.seat = seatName;
+    queuePatch({ seat: seatName });
+    await flushPendingConfig();
+    await loadConfig();
+    setCardCollapsed("seatCardBody", "seatCollapseBtn", false);
+    showToast(`Added & enabled "${formatSeatLabel(seatName)}" (${okCount} PNG${okCount > 1 ? "s" : ""})!`);
+  } else {
+    showToast("Failed to upload seat/prop PNGs");
+  }
+};
+
+function bindSeg(id, key) {
+  const box = document.getElementById(id);
+  box.querySelectorAll("button").forEach(btn => {
+    btn.onclick = () => {
+      const v = parseInt(btn.dataset.v, 10);
+      queuePatch({ [key]: v });
+      updateSegUI(id, v);
+    };
+  });
+}
+function updateSegUI(id, val) {
+  document.getElementById(id).querySelectorAll("button").forEach(b => {
+    b.classList.toggle("active", parseInt(b.dataset.v, 10) === val);
+  });
+}
+
+bindSeg("eyeBtns", "test_eye");
+bindSeg("mouthBtns", "test_mouth");
+bindSeg("moodBtns", "mood");
+bindSeg("bgBtns", "bg_mode");
+
+function refreshToggleButtons() {
+  const fb = document.getElementById("freezeBtn");
+  fb.classList.toggle("active", !!cfg.freeze_motion);
+  fb.textContent = cfg.freeze_motion ? "Pose Frozen" : "Freeze Pose";
+
+  const tb = document.getElementById("tentToggle");
+  tb.classList.toggle("active", !!cfg.show_tentacles);
+  tb.textContent = cfg.show_tentacles ? "Back FX: ON" : "Back FX: OFF";
+
+  const hb = document.getElementById("hudToggle");
+  hb.classList.toggle("active", !!cfg.show_hud);
+  hb.textContent = cfg.show_hud ? "HUD: ON" : "HUD: OFF";
+
+  const tm = document.getElementById("topmostToggle");
+  if (tm) {
+    tm.classList.toggle("active", !!cfg.always_on_top);
+    tm.textContent = cfg.always_on_top ? "Always On Top: ON" : "Always On Top: OFF";
+  }
+
+  const km = document.getElementById("keepMinToggle");
+  if (km) {
+    const on = (cfg.keep_alive_minimize === undefined) ? true : !!cfg.keep_alive_minimize;
+    km.classList.toggle("active", on);
+    km.textContent = on ? "OBS Minimize: ON" : "OBS Minimize: OFF";
+  }
+
+  const tentPill = document.getElementById("tentCardPill");
+  if (tentPill) {
+    tentPill.textContent = cfg.show_tentacles ? formatSeatLabel(cfg.tentacle_color || "ON") : "OFF";
+    tentPill.className = cfg.show_tentacles ? "pill ok" : "pill";
+  }
+  const seatPill = document.getElementById("seatCardPill");
+  if (seatPill) {
+    const hasSeat = cfg.seat && cfg.seat !== "none";
+    seatPill.textContent = hasSeat ? formatSeatLabel(cfg.seat) : "None";
+    seatPill.className = hasSeat ? "pill ok" : "pill";
+  }
+
+  const ab = document.getElementById("audioModeBtn");
+  ab.classList.toggle("active", !!cfg.loopback);
+  ab.textContent = cfg.loopback ? "Audio: STREAM Loopback" : "Audio: MICROPHONE";
+
+  const vb = document.getElementById("voiceFilterBtn");
+  vb.classList.toggle("active", !!cfg.voice_filter);
+  vb.textContent = cfg.voice_filter ? "Voice Filter: ON" : "Voice Filter: OFF";
+
+  const lbBtn = document.getElementById("linkBodyBtn");
+  const linked = (cfg.link_head_body === undefined) ? true : !!cfg.link_head_body;
+  lbBtn.classList.toggle("active", linked);
+  lbBtn.textContent = linked ? "Link Head → Body: ON" : "Link Head → Body: OFF";
+
+  updateSegUI("eyeBtns", cfg.test_eye ?? -1);
+  updateSegUI("mouthBtns", cfg.test_mouth ?? -1);
+  updateSegUI("moodBtns", cfg.mood ?? 1);
+  updateSegUI("bgBtns", cfg.bg_mode ?? 0);
+}
+
+function setCardCollapsed(bodyId, btnId, collapsed) {
+  const body = document.getElementById(bodyId);
+  const btn = document.getElementById(btnId);
+  if (!body || !btn) return;
+  body.classList.toggle("collapsed", collapsed);
+  btn.textContent = collapsed ? "Show" : "Hide";
+}
+document.getElementById("tentCollapseBtn").onclick = () => {
+  const isCol = document.getElementById("tentCardBody").classList.contains("collapsed");
+  setCardCollapsed("tentCardBody", "tentCollapseBtn", !isCol);
+};
+document.getElementById("seatCollapseBtn").onclick = () => {
+  const isCol = document.getElementById("seatCardBody").classList.contains("collapsed");
+  setCardCollapsed("seatCardBody", "seatCollapseBtn", !isCol);
+};
+
+document.getElementById("openFxFolderBtn").onclick = async () => {
+  await fetch("/api/fx/open-folder", { method: "POST" });
+};
+document.getElementById("uploadFxBtn").onclick = () => {
+  const inp = document.getElementById("uploadFxInput");
+  inp.value = "";
+  inp.click();
+};
+document.getElementById("uploadFxInput").onchange = async (e) => {
+  const files = Array.from(e.target.files || []).filter(f => /\.png$/i.test(f.name)).slice(0, 5);
+  if (!files.length) return;
+  const nameEl = document.getElementById("newFxName");
+  const baseDefault = files[0].name.replace(/\.png$/i, "").replace(/[_-]?\d+$/, "") || "custom_fx";
+  const pack = slugifyAvatarName(nameEl.value.trim() || baseDefault);
+  if (!pack) { showToast("Enter a valid FX pack name"); return; }
+  showToast(`Uploading ${files.length} FX PNG${files.length > 1 ? "s" : ""}…`);
+  let okCount = 0;
+  for (let i = 0; i < files.length; i++) {
+    const buf = await files[i].arrayBuffer();
+    const res = await fetch(`/api/fx/upload?pack=${encodeURIComponent(pack)}&idx=${i}`, {
+      method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: buf
+    });
+    const d = await res.json();
+    if (d.ok) okCount++;
+  }
+  if (okCount > 0) {
+    nameEl.value = "";
+    cfg.tentacle_color = pack;
+    cfg.show_tentacles = 1;
+    queuePatch({ tentacle_color: pack, show_tentacles: 1 });
+    await flushPendingConfig();
+    await loadConfig();
+    setCardCollapsed("tentCardBody", "tentCollapseBtn", false);
+    showToast(`Added & enabled Back FX "${formatSeatLabel(pack)}" (${okCount} PNG${okCount > 1 ? "s" : ""})!`);
+  } else {
+    showToast("Failed to upload FX PNGs");
+  }
+};
+
+document.getElementById("freezeBtn").onclick = () => { queuePatch({ freeze_motion: cfg.freeze_motion ? 0 : 1 }); refreshToggleButtons(); };
+document.getElementById("tentToggle").onclick = () => {
+  const next = cfg.show_tentacles ? 0 : 1;
+  queuePatch({ show_tentacles: next });
+  refreshToggleButtons();
+  if (next) setCardCollapsed("tentCardBody", "tentCollapseBtn", false);
+};
+document.getElementById("hudToggle").onclick = () => { queuePatch({ show_hud: cfg.show_hud ? 0 : 1 }); refreshToggleButtons(); };
+document.getElementById("topmostToggle").onclick = () => { queuePatch({ always_on_top: cfg.always_on_top ? 0 : 1 }); refreshToggleButtons(); };
+document.getElementById("keepMinToggle").onclick = () => {
+  const cur = (cfg.keep_alive_minimize === undefined) ? 1 : (cfg.keep_alive_minimize ? 1 : 0);
+  queuePatch({ keep_alive_minimize: cur ? 0 : 1 });
+  refreshToggleButtons();
+};
+document.getElementById("audioModeBtn").onclick = () => { queuePatch({ loopback: cfg.loopback ? 0 : 1 }); refreshToggleButtons(); };
+document.getElementById("voiceFilterBtn").onclick = () => { queuePatch({ voice_filter: cfg.voice_filter ? 0 : 1 }); refreshToggleButtons(); };
+document.getElementById("linkBodyBtn").onclick = () => {
+  const cur = (cfg.link_head_body === undefined) ? 1 : (cfg.link_head_body ? 1 : 0);
+  queuePatch({ link_head_body: cur ? 0 : 1 });
+  refreshToggleButtons();
+};
+document.getElementById("clearTestBtn").onclick = () => {
+  queuePatch({ test_eye: -1, test_mouth: -1, freeze_motion: 0 });
+  refreshToggleButtons();
+};
+document.getElementById("resetHeadBtn").onclick = () => {
+  const p = { head_off_x: 0, head_off_y: 0, head_scale: 1, head_rot_deg: 0 };
+  for (const [k, v] of Object.entries(p)) sliderRegistry[k].applyVal(v, false);
+  queuePatch(p);
+};
+document.getElementById("resetTentBtn").onclick = () => {
+  const p = { tentacle_off_x: 0, tentacle_off_y: 0, tentacle_spread: 0, tentacle_scale: 0.82, tentacle_speed: 0.85 };
+  for (let i = 0; i < 5; i++) {
+    p[`t${i}_x`] = 0; p[`t${i}_y`] = 0; p[`t${i}_ang`] = 0; p[`t${i}_scale`] = 1;
+  }
+  for (const [k, v] of Object.entries(p)) {
+    if (sliderRegistry[k]) sliderRegistry[k].applyVal(v, false);
+  }
+  queuePatch(p);
+  syncIndividualTentacleUI();
+};
+document.getElementById("resetOneTentBtn").onclick = () => {
+  const s = activeTentSlot;
+  const p = { [`t${s}_x`]: 0, [`t${s}_y`]: 0, [`t${s}_ang`]: 0, [`t${s}_scale`]: 1 };
+  queuePatch(p);
+  syncIndividualTentacleUI();
+};
+document.getElementById("resetSeatBtn").onclick = () => {
+  const p = { seat_off_x: 0, seat_off_y: 0, seat_scale: 1 };
+  for (const [k, v] of Object.entries(p)) sliderRegistry[k].applyVal(v, false);
+  queuePatch(p);
+};
+
+async function saveCurrentConfig() {
+  if (document.activeElement && document.activeElement.tagName === "INPUT") {
+    document.activeElement.dispatchEvent(new Event("change"));
+  }
+  await flushPendingConfig();
+  const res = await fetch("/api/save", { method: "POST" });
+  if (res.ok) {
+    setUnsavedState(false);
+    showToast("Saved all settings to rig.cfg!");
+  } else {
+    showToast("Failed to save rig.cfg");
+  }
+}
+document.getElementById("saveBtn").onclick = saveCurrentConfig;
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    saveCurrentConfig();
+  }
+});
+
+document.getElementById("recenterBtn").onclick = async () => {
+  await fetch("/api/recenter", { method: "POST" });
+  showToast("Sent Recenter Neutral to face tracker!");
+};
+
+document.getElementById("adbBtn").onclick = async () => {
+  const btn = document.getElementById("adbBtn");
+  btn.disabled = true;
+  btn.textContent = "Connecting USB…";
+  try {
+    const res = await fetch("/api/adb-connect", { method: "POST" });
+    const data = await res.json();
+    showToast(data.msg || (data.ok ? "USB connected!" : "USB connect failed"));
+  } catch {
+    showToast("Could not reach LiteVTuber server");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Connect Android USB";
+  }
+};
+
+let avatarData = { active: "", avatars: [] };
+let thumbBust = Date.now();
+
+function slugifyAvatarName(s) {
+  return (s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 48);
+}
+
+async function loadAvatars() {
+  try {
+    const res = await fetch("/api/avatars");
+    avatarData = await res.json();
+    renderAvatarGrid();
+  } catch {}
+}
+
+function renderAvatarGrid() {
+  const grid = document.getElementById("avatarGrid");
+  grid.innerHTML = "";
+  const list = avatarData.avatars || [];
+  for (const av of list) {
+    const isAct = av.id === avatarData.active;
+    const item = document.createElement("div");
+    item.className = "av-item" + (isAct ? " active" : "");
+
+    const thumb = document.createElement("div");
+    thumb.className = "av-thumb";
+    const img = document.createElement("img");
+    img.src = `/api/avatars/${encodeURIComponent(av.id)}/thumb?t=${thumbBust}`;
+    img.alt = av.id;
+    thumb.appendChild(img);
+
+    const meta = document.createElement("div");
+    meta.className = "av-meta";
+    const nameEl = document.createElement("div");
+    nameEl.className = "av-name";
+    nameEl.textContent = formatSeatLabel(av.id);
+    const tag = document.createElement("span");
+    tag.className = "av-tag" + (av.modular ? "" : " png");
+    tag.textContent = av.modular ? "Modular" : "PNG";
+    meta.append(nameEl, tag);
+
+    const actsWrap = document.createElement("div");
+    actsWrap.className = "av-actions-wrap";
+    const mapBtn = document.createElement("button");
+    mapBtn.className = "av-map-btn";
+    mapBtn.textContent = "Edit / Map Layers";
+    mapBtn.title = "Open this avatar's PNGs in the Layer Mapper & Visual Stage Composer";
+    mapBtn.onclick = async (e) => {
+      e.stopPropagation();
+      await loadExistingAvatarIntoMapper(av.id);
+    };
+    const acts = document.createElement("div");
+    acts.className = "av-actions";
+    const renBtn = document.createElement("button");
+    renBtn.textContent = "Rename";
+    renBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const raw = prompt(`Rename "${av.id}" to:`, av.id);
+      const dst = slugifyAvatarName(raw);
+      if (!dst || dst === av.id) return;
+      const res = await fetch("/api/avatars/rename", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ src: av.id, dst })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        thumbBust = Date.now();
+        showToast(`Renamed to ${formatSeatLabel(dst)}!`);
+        setTimeout(() => { loadAvatars(); loadConfig(); }, 180);
+      } else {
+        showToast(d.msg || "Could not rename avatar");
+      }
+    };
+    const dupBtn = document.createElement("button");
+    dupBtn.textContent = "Copy";
+    dupBtn.title = "Duplicate this avatar";
+    dupBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const raw = prompt(`Duplicate "${av.id}" as:`, av.id + "_copy");
+      const dst = slugifyAvatarName(raw);
+      if (!dst) return;
+      const res = await fetch("/api/avatars/duplicate", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ src: av.id, dst })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        thumbBust = Date.now();
+        showToast(`Created & switched to ${formatSeatLabel(dst)}!`);
+        setTimeout(() => { loadAvatars(); loadConfig(); }, 180);
+      } else {
+        showToast(d.msg || "Could not duplicate avatar");
+      }
+    };
+    const delBtn = document.createElement("button");
+    delBtn.textContent = "Delete";
+    delBtn.disabled = list.length <= 1;
+    delBtn.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(`Delete avatar "${av.id}"? This removes its folder permanently.`)) return;
+      const res = await fetch("/api/avatars/delete", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ id: av.id })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        showToast(`Deleted ${av.id}`);
+        setTimeout(() => { loadAvatars(); loadConfig(); }, 180);
+      } else {
+        showToast(d.msg || "Could not delete avatar");
+      }
+    };
+    acts.append(renBtn, dupBtn, delBtn);
+    actsWrap.append(mapBtn, acts);
+
+    item.onclick = async () => {
+      if (av.id === avatarData.active) return;
+      const res = await fetch("/api/avatars/select", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ id: av.id })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        avatarData.active = av.id;
+        renderAvatarGrid();
+        showToast(`Switched to ${formatSeatLabel(av.id)}!`);
+        setTimeout(loadConfig, 180);
+      }
+    };
+
+    item.append(thumb, meta, actsWrap);
+    grid.appendChild(item);
+  }
+}
+
+document.getElementById("openAvFolderBtn").onclick = async () => {
+  await fetch("/api/avatars/open-folder", { method: "POST" });
+};
+
+let rigAlignManualOpen = false;
+function syncRigAlignDrawer() {
+  const drawer = document.getElementById("rigAlignDrawer");
+  const btn = document.getElementById("toggleRigAlignBtn");
+  const open = rigAlignManualOpen || queuedImportFiles.length > 0;
+  if (drawer) drawer.classList.toggle("open", open);
+  if (btn) btn.classList.toggle("active", open);
+}
+document.getElementById("toggleRigAlignBtn").onclick = async () => {
+  rigAlignManualOpen = !rigAlignManualOpen;
+  syncRigAlignDrawer();
+  if (rigAlignManualOpen) {
+    if (!queuedImportFiles.length && cfg && cfg.active_avatar) {
+      await loadExistingAvatarIntoMapper(cfg.active_avatar);
+    }
+    document.getElementById("rigAlignDrawer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+};
+
+document.getElementById("importPngBtn").onclick = () => {
+  document.getElementById("importPngInput").value = "";
+  document.getElementById("importPngInput").click();
+};
+
+document.getElementById("importPngInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const typed = document.getElementById("newAvName").value.trim();
+  const base = file.name.replace(/\.[^.]+$/, "");
+  const id = slugifyAvatarName(typed || base) || ("avatar_" + (Date.now() % 10000));
+  showToast(`Importing ${formatSeatLabel(id)}…`);
+  const buf = await file.arrayBuffer();
+  const up = await fetch(`/api/avatars/upload?id=${encodeURIComponent(id)}&file=avatar.png`, {
+    method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: buf
+  });
+  const res = await up.json();
+  if (!res.ok) { showToast(res.msg || "Upload failed"); return; }
+  await fetch("/api/avatars/select", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ id })
+  });
+  document.getElementById("newAvName").value = "";
+  thumbBust = Date.now();
+  showToast(`Imported & switched to ${formatSeatLabel(id)}!`);
+  setTimeout(() => { loadAvatars(); loadConfig(); }, 200);
+};
+
+// ============================================================================
+// Smart Layer Mapper & Visual Stage Composer (1024x1536 Modular Assembler)
+// ============================================================================
+const STAGE_W = 1024, STAGE_H = 1536;
+
+const LAYER_ROLES = [
+  { id: "body",             label: "Body (body_layer.png)",              target: "sprites/body_layer.png",   group: "body" },
+  { id: "head",             label: "Head (head_layer.png)",              target: "sprites/head_layer.png",   group: "head" },
+  { id: "bangs",            label: "Hair / Bangs (bangs.png)",           target: "sprites/bangs.png",        group: "bangs" },
+  { id: "back_hair",        label: "Back Hair (back_hair.png)",          target: "sprites/back_hair.png",    group: "back_hair" },
+  { id: "eyebrows",         label: "Eyebrows (eyebrows.png)",            target: "sprites/eyebrows.png",     group: "eyebrows" },
+  { id: "glasses",          label: "Glasses / Accessory (glasses.png)",  target: "sprites/glasses.png",      group: "glasses" },
+  { id: "eyes_open_pair",   label: "Eyes Open — Both (auto-splits L/R)", target: "pair:open",                group: "eyes" },
+  { id: "eyes_closed_pair", label: "Eyes Blink/Closed — Both (splits)",  target: "pair:closed",              group: "eyes" },
+  { id: "eyes_happy_pair",  label: "Eyes Happy — Both (auto-splits)",    target: "pair:happy",               group: "eyes" },
+  { id: "eyes_smug_pair",   label: "Eyes Smug — Both (auto-splits)",     target: "pair:smug",                group: "eyes" },
+  { id: "eye_open_l",       label: "Left Eye Open (eye_open_l.png)",     target: "sprites/eye_open_l.png",   group: "eye_l" },
+  { id: "eye_open_r",       label: "Right Eye Open (eye_open_r.png)",    target: "sprites/eye_open_r.png",   group: "eye_r" },
+  { id: "eye_closed_l",     label: "Left Eye Closed (eye_closed_l.png)", target: "sprites/eye_closed_l.png", group: "eye_l" },
+  { id: "eye_closed_r",     label: "Right Eye Closed (eye_closed_r.png)",target: "sprites/eye_closed_r.png", group: "eye_r" },
+  { id: "eye_happy_l",      label: "Left Eye Happy (eye_happy_l.png)",   target: "sprites/eye_happy_l.png",  group: "eye_l" },
+  { id: "eye_happy_r",      label: "Right Eye Happy (eye_happy_r.png)",  target: "sprites/eye_happy_r.png",  group: "eye_r" },
+  { id: "eye_smug_l",       label: "Left Eye Smug (eye_smug_l.png)",     target: "sprites/eye_smug_l.png",   group: "eye_l" },
+  { id: "eye_smug_r",       label: "Right Eye Smug (eye_smug_r.png)",    target: "sprites/eye_smug_r.png",   group: "eye_r" },
+  { id: "mouth_closed",     label: "Mouth Closed (mouth_closed.png)",    target: "sprites/mouth_closed.png", group: "mouth" },
+  { id: "mouth_ah",         label: "Mouth Talking / Ah (mouth_ah.png)",  target: "sprites/mouth_ah.png",     group: "mouth" },
+  { id: "mouth_small",      label: "Mouth Small (mouth_small.png)",      target: "sprites/mouth_small.png",  group: "mouth" },
+  { id: "mouth_oh",         label: "Mouth Oh (mouth_oh.png)",            target: "sprites/mouth_oh.png",     group: "mouth" },
+  { id: "mouth_wide",       label: "Mouth Wide / Grin (mouth_wide.png)", target: "sprites/mouth_wide.png",   group: "mouth" },
+  { id: "mouth_smile",      label: "Mouth Smile (mouth_smile.png)",      target: "sprites/mouth_smile.png",  group: "mouth" },
+  { id: "mouth_cat",        label: "Mouth Cat :3 (mouth_cat.png)",       target: "sprites/mouth_cat.png",    group: "mouth" },
+  { id: "mouth_blep",       label: "Mouth Blep :P (mouth_blep.png)",     target: "sprites/mouth_blep.png",   group: "mouth" },
+  { id: "blush",            label: "Blush (blush.png)",                  target: "sprites/blush.png",        group: "blush" },
+  { id: "neck_filler",      label: "Neck Filler (neck_filler.png)",      target: "sprites/neck_filler.png",  group: "neck_filler" },
+  { id: "props_overlay",    label: "Props Overlay (props_overlay.png)",  target: "sprites/props_overlay.png",group: "props_overlay" },
+  { id: "avatar_thumb",     label: "Avatar Thumbnail (avatar.png)",      target: "avatar.png",               group: "" },
+  { id: "rig_cfg",          label: "Rig Config (rig.cfg)",               target: "rig.cfg",                  group: "" },
+  { id: "skip",             label: "— Ignore / Skip —",                  target: "",                         group: "" }
+];
+
+const PART_LABELS = {
+  body: "Body", neck_filler: "Neck Filler", head: "Head", bangs: "Hair / Bangs", back_hair: "Back Hair",
+  props_overlay: "Props Overlay", eyes: "Eyes", eyebrows: "Eyebrows",
+  glasses: "Glasses", mouth: "Mouth", blush: "Blush"
+};
+const DEFAULT_LAYER_ORDER = [
+  "back_hair", "neck_filler", "body", "head", "props_overlay",
+  "blush", "eyes", "mouth", "eyebrows", "glasses", "bangs"
+];
+
+let queuedImportFiles = []; // [{ id, name, file, isCfg, role, img, url, w, h, bounds }]
+let mapperMode = "compose"; // Always live interactive Visual Composer!
+let mapperStartedPreAligned = false;
+let dirtyParts = new Set(); // Track which parts the user moved/scaled (untouched pre-aligned layers stay lossless)
+let mapperRemapAvatar = ""; // non-empty when remapping an existing avatar
+let mapperLoadedRig = null; // parsed rig.cfg coords when editing an existing avatar
+let splitEyeBase = null;    // baseline L/R eye geometry when editing split eye_*_l/r sprites
+let stageParts = {};        // { body: {x, y, w}, head: {x, y, w}, ... }
+let stageOrder = DEFAULT_LAYER_ORDER.slice(); // Back -> Front
+let activeStagePart = "head";
+let previewEyeState = "open";
+let previewMouthState = "closed";
+let previewRolePick = {}; // { [role]: index } when multiple files share the exact same role
+let previewZoom = 1.0;
+let previewPanX = 0.50;
+let previewPanY = 0.50;
+
+const EYE_VARIANT_META = [
+  { id: "open",   label: "Open" },
+  { id: "closed", label: "Closed" },
+  { id: "happy",  label: "Happy ^ ^" },
+  { id: "smug",   label: "Smug" }
+];
+const MOUTH_VARIANT_META = [
+  { id: "closed", label: "Closed" },
+  { id: "ah",     label: "Talk / Ah" },
+  { id: "small",  label: "Small" },
+  { id: "oh",     label: "Oh" },
+  { id: "wide",   label: "Wide :D" },
+  { id: "smile",  label: "Smile" },
+  { id: "cat",    label: "Cat :3" },
+  { id: "blep",   label: "Blep :P" }
+];
+
+function parseRigCfgText(txt) {
+  const out = {};
+  for (const rawLine of String(txt || "").split(/\r?\n/)) {
+    const line = rawLine.split("#")[0].trim();
+    const eq = line.indexOf("=");
+    if (eq < 0) continue;
+    const k = line.slice(0, eq).trim();
+    const v = line.slice(eq + 1).trim();
+    if (!k) continue;
+    const num = Number(v);
+    out[k] = (v !== "" && !Number.isNaN(num) && k !== "layer_order" && k !== "seat" && k !== "tentacle_color" && k !== "avatar_path") ? num : v;
+  }
+  return out;
+}
+
+function normalizeOrderArray(raw) {
+  const arr = Array.isArray(raw) ? raw : String(raw || "").split(",").map(s => s.trim()).filter(Boolean);
+  const out = [];
+  for (const k of arr) if (DEFAULT_LAYER_ORDER.includes(k) && !out.includes(k)) out.push(k);
+  for (const k of DEFAULT_LAYER_ORDER) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+function guessLayerRole(fileName, w = 0, h = 0) {
+  const low = (fileName || "").trim().toLowerCase();
+  if (low === "rig.cfg") return "rig_cfg";
+  if (!low.endsWith(".png")) return "skip";
+  if (low === "avatar.png") return "avatar_thumb";
+  // Exact LiteVTuber canonical names first
+  const exact = {
+    "body_layer.png": "body", "head_layer.png": "head", "bangs.png": "bangs",
+    "back_hair.png": "back_hair", "eyebrows.png": "eyebrows", "glasses.png": "glasses",
+    "blush.png": "blush", "neck_filler.png": "neck_filler", "props_overlay.png": "props_overlay",
+    "eye_open_l.png": "eye_open_l", "eye_open_r.png": "eye_open_r",
+    "eye_closed_l.png": "eye_closed_l", "eye_closed_r.png": "eye_closed_r",
+    "eye_happy_l.png": "eye_happy_l", "eye_happy_r.png": "eye_happy_r",
+    "eye_smug_l.png": "eye_smug_l", "eye_smug_r.png": "eye_smug_r",
+    "mouth_closed.png": "mouth_closed", "mouth_ah.png": "mouth_ah", "mouth_small.png": "mouth_small",
+    "mouth_oh.png": "mouth_oh", "mouth_wide.png": "mouth_wide", "mouth_smile.png": "mouth_smile",
+    "mouth_cat.png": "mouth_cat", "mouth_blep.png": "mouth_blep"
+  };
+  if (exact[low]) return exact[low];
+
+  // Strip leading numbers/prefixes like "01-", "05_"
+  const stem = low.replace(/\.png$/, "").replace(/^\d+[\s._-]*/, "");
+  if (stem.includes("brow")) return "eyebrows";
+  if (stem.includes("glass") || stem.includes("shade") || stem.includes("visor") || stem.includes("spec") || stem.includes("goggle")) return "glasses";
+  if (stem.includes("back") && stem.includes("hair")) return "back_hair";
+  if (stem.includes("hair") || stem.includes("bang") || stem.includes("fringe")) return "bangs";
+  if (stem.includes("blush") || stem.includes("cheek")) return "blush";
+  if (stem.includes("prop") || stem.includes("overlay")) return "props_overlay";
+  if (stem.includes("body") || stem.includes("torso") || stem.includes("outfit") || stem.includes("hoodie")) return "body";
+  if (stem.includes("head") || stem.includes("face")) return "head";
+  if (stem.includes("neck")) return "neck_filler";
+  if (stem.includes("base")) return "head";
+  if (stem.includes("eye")) {
+    const isL = /(^|[_-])(l|left)($|[_-])/.test(stem);
+    const isR = /(^|[_-])(r|right)($|[_-])/.test(stem);
+    const state = (stem.includes("blink") || stem.includes("close") || stem.includes("shut")) ? "closed"
+                : (stem.includes("happy") || stem.includes("smile") || stem.includes("joy")) ? "happy"
+                : (stem.includes("smug") || stem.includes("half") || stem.includes("narrow")) ? "smug"
+                : "open";
+    if (isL && !isR) return `eye_${state}_l`;
+    if (isR && !isL) return `eye_${state}_r`;
+    return `eyes_${state}_pair`;
+  }
+  if (stem.includes("mouth") || stem.includes("lip")) {
+    if (stem.includes("talk") || stem.includes("open") || stem.includes("speak") || stem.includes("ah")) return "mouth_ah";
+    if (stem.includes("smile") || stem.includes("grin")) return "mouth_smile";
+    if (stem.includes("small") || stem.includes("slight")) return "mouth_small";
+    if (stem.includes("wide") || stem.includes("fang") || stem.includes("shout")) return "mouth_wide";
+    if (stem.includes("oh") || stem.includes("round") || stem.includes("surpris")) return "mouth_oh";
+    if (stem.includes("cat") || stem.includes("uwu")) return "mouth_cat";
+    if (stem.includes("blep") || stem.includes("tongue")) return "mouth_blep";
+    return "mouth_closed";
+  }
+  return "skip";
+}
+
+function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Bad image")); };
+    img.src = url;
+  });
+}
+
+function computeAlphaBounds(img, xMinFrac = 0, xMaxFrac = 1) {
+  const maxDim = 480;
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const sw = Math.max(1, Math.round(img.width * scale));
+  const sh = Math.max(1, Math.round(img.height * scale));
+  const c = document.createElement("canvas");
+  c.width = sw; c.height = sh;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(img, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  const xs = Math.floor(sw * xMinFrac);
+  const xe = Math.ceil(sw * xMaxFrac);
+  let minX = xe, minY = sh, maxX = -1, maxY = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let x = xs; x < xe; x++) {
+      if (data[(y * sw + x) * 4 + 3] > 14) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    return { x: Math.round(img.width * xMinFrac), y: 0, w: Math.max(1, Math.round(img.width * (xMaxFrac - xMinFrac))), h: img.height };
+  }
+  const pad = 2;
+  const rx = Math.max(0, Math.floor((minX - pad) / scale));
+  const ry = Math.max(0, Math.floor((minY - pad) / scale));
+  const rx2 = Math.min(img.width, Math.ceil((maxX + 1 + pad) / scale));
+  const ry2 = Math.min(img.height, Math.ceil((maxY + 1 + pad) / scale));
+  return { x: rx, y: ry, w: Math.max(1, rx2 - rx), h: Math.max(1, ry2 - ry) };
+}
+
+function getItemByRoles(roles) {
+  for (const role of roles) {
+    const matches = queuedImportFiles.filter(it => it.role === role && it.img);
+    if (matches.length) {
+      const idx = Math.min(matches.length - 1, Math.max(0, previewRolePick[role] || 0));
+      return matches[idx];
+    }
+  }
+  return null;
+}
+
+function getAvailableEyeVariants() {
+  return EYE_VARIANT_META.filter(v =>
+    queuedImportFiles.some(it => it.img && (
+      it.role === `eyes_${v.id}_pair` || it.role === `eye_${v.id}_l` || it.role === `eye_${v.id}_r`
+    ))
+  );
+}
+
+function getAvailableMouthVariants() {
+  return MOUTH_VARIANT_META.filter(v =>
+    queuedImportFiles.some(it => it.img && it.role === `mouth_${v.id}`)
+  );
+}
+
+function renderVariantPickers() {
+  const bar = document.getElementById("pvVariantsBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  let anyGroup = false;
+
+  const addGroup = (title, items, activeId, onPick) => {
+    if (items.length < 2) return;
+    anyGroup = true;
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;align-items:center;gap:5px;flex-wrap:wrap;";
+    const lbl = document.createElement("span");
+    lbl.style.cssText = "font-size:0.74rem;color:var(--muted);font-weight:700;";
+    lbl.textContent = title + ":";
+    wrap.appendChild(lbl);
+    const seg = document.createElement("div");
+    seg.className = "seg";
+    for (const it of items) {
+      const b = document.createElement("button");
+      b.className = "tiny" + (it.id === activeId ? " active" : "");
+      b.textContent = it.label;
+      b.onclick = () => { onPick(it.id); renderVariantPickers(); drawComposerCanvas(); };
+      seg.appendChild(b);
+    }
+    wrap.appendChild(seg);
+    bar.appendChild(wrap);
+  };
+
+  const eyeVars = getAvailableEyeVariants();
+  if (eyeVars.length && !eyeVars.some(v => v.id === previewEyeState)) previewEyeState = eyeVars[0].id;
+  addGroup("Eyes", eyeVars, previewEyeState, (v) => { previewEyeState = v; });
+
+  const mouthVars = getAvailableMouthVariants();
+  if (mouthVars.length && !mouthVars.some(v => v.id === previewMouthState)) previewMouthState = mouthVars[0].id;
+  addGroup("Mouth", mouthVars, previewMouthState, (v) => { previewMouthState = v; });
+
+  // Also show a picker for any structural role that has multiple uploaded versions
+  for (const roleKey of ["body", "head", "bangs", "back_hair", "eyebrows", "glasses", "blush", "props_overlay"]) {
+    const matches = queuedImportFiles.filter(it => it.role === roleKey && it.img);
+    if (matches.length >= 2) {
+      const curIdx = Math.min(matches.length - 1, Math.max(0, previewRolePick[roleKey] || 0));
+      addGroup(
+        PART_LABELS[roleKey] || roleKey,
+        matches.map((m, i) => ({ id: String(i), label: m.name.replace(/\.png$/i, "") })),
+        String(curIdx),
+        (v) => { previewRolePick[roleKey] = parseInt(v, 10) || 0; }
+      );
+    }
+  }
+
+  bar.style.display = anyGroup ? "flex" : "none";
+}
+
+function getPartAspect(partKey) {
+  let item = null;
+  if (partKey === "eyes") item = getItemByRoles(["eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"]);
+  else if (partKey === "mouth") item = getItemByRoles(["mouth_ah", "mouth_closed", "mouth_wide", "mouth_smile", "mouth_small", "mouth_oh"]);
+  else item = queuedImportFiles.find(it => it.role === partKey && it.img);
+  if (!item || !item.bounds) return 1.0;
+  return item.bounds.h / Math.max(1, item.bounds.w);
+}
+
+function detectPreAligned() {
+  const struct = queuedImportFiles.filter(it => ["body", "head", "bangs", "back_hair", "eyebrows", "glasses"].includes(it.role) && it.img);
+  if (struct.length < 2) return false;
+  const w0 = struct[0].w, h0 = struct[0].h;
+  return struct.every(it => Math.abs(it.w - w0) <= 2 && Math.abs(it.h - h0) <= 2);
+}
+
+function autoFitStage() {
+  const bodyIt = getItemByRoles(["body"]);
+  const headIt = getItemByRoles(["head"]);
+
+  // Body anchored cleanly at bottom with ~30% headroom at top for head & hair
+  let bodyW = 0.60, bodyH = 0.68, bodyTop = 0.31;
+  if (bodyIt && bodyIt.bounds) {
+    const ar = bodyIt.bounds.h / Math.max(1, bodyIt.bounds.w);
+    bodyH = 0.67;
+    bodyW = Math.min(0.92, (bodyH / ar) * (STAGE_H / STAGE_W));
+    bodyH = bodyW * ar * (STAGE_W / STAGE_H);
+    bodyTop = 0.99 - bodyH;
+  }
+  stageParts.body = { x: 0.50, y: bodyTop + bodyH * 0.50, w: bodyW };
+
+  // Head seated cleanly above body collar (scales naturally for both full-body & bust bodies!)
+  let headW = Math.max(0.15, Math.min(0.42, bodyW * 0.46));
+  let headH = 0.16, headTop = Math.max(0.08, bodyTop - 0.13);
+  if (headIt && headIt.bounds) {
+    const ar = headIt.bounds.h / Math.max(1, headIt.bounds.w);
+    headW = Math.max(0.15, Math.min(0.42, bodyW * 0.46));
+    headH = headW * ar * (STAGE_W / STAGE_H);
+    headTop = Math.max(0.06, bodyTop - headH * 0.72);
+  }
+  const headCy = headTop + headH * 0.50;
+  stageParts.neck_filler   = { x: 0.50, y: bodyTop + 0.01, w: headW * 0.65 };
+  stageParts.props_overlay = { x: 0.50, y: bodyTop + bodyH * 0.50, w: bodyW };
+  stageParts.head = { x: 0.50, y: headCy, w: headW };
+  stageParts.bangs     = { x: 0.50, y: headTop + headH * 0.28, w: headW * 1.32 };
+  stageParts.back_hair = { x: 0.50, y: headCy  + headH * 0.10, w: headW * 1.38 };
+  stageParts.eyes      = { x: 0.50, y: headTop + headH * 0.44, w: headW * 0.62 };
+  stageParts.eyebrows  = { x: 0.50, y: headTop + headH * 0.36, w: headW * 0.66 };
+  stageParts.glasses   = { x: 0.50, y: headTop + headH * 0.44, w: headW * 0.86 };
+  stageParts.mouth     = { x: 0.50, y: headTop + headH * 0.64, w: headW * 0.28 };
+  stageParts.blush     = { x: 0.50, y: headTop + headH * 0.52, w: headW * 0.62 };
+}
+
+function initStageFromPreAligned() {
+  autoFitStage();
+  // Read each pre-aligned structural layer's EXACT current position & scale from its alpha bounds
+  const structKeys = ["body", "neck_filler", "props_overlay", "head", "bangs", "back_hair", "eyebrows", "glasses"];
+  for (const key of structKeys) {
+    const it = getItemByRoles([key]);
+    if (it && it.img && it.bounds && it.w > 0 && it.h > 0) {
+      const b = it.bounds;
+      stageParts[key] = {
+        x: (b.x + b.w * 0.5) / it.w,
+        y: (b.y + b.h * 0.5) / it.h,
+        w: b.w / it.w
+      };
+    }
+  }
+  const rig = mapperLoadedRig || (cfg && cfg.active_avatar === mapperRemapAvatar ? cfg : null);
+  if (rig) {
+    // Preserve exact split-eye geometry so Visual Composer starts at 0px shift and lets you drag/scale Eyes!
+    if (rig.eye_l_x && rig.eye_r_x) {
+      const elx = Number(rig.eye_l_x), ely = Number(rig.eye_l_y);
+      const elw = Number(rig.eye_l_w || 0.065), elh = Number(rig.eye_l_h || 0.036);
+      const erx = Number(rig.eye_r_x), ery = Number(rig.eye_r_y);
+      const erw = Number(rig.eye_r_w || 0.065), erh = Number(rig.eye_r_h || 0.036);
+      const leftEdge = elx - elw * 0.5;
+      const rightEdge = erx + erw * 0.5;
+      const cx = (leftEdge + rightEdge) * 0.5;
+      const cy = (ely + ery) * 0.5;
+      const spanW = Math.max(0.05, rightEdge - leftEdge);
+      splitEyeBase = { elx, ely, elw, elh, erx, ery, erw, erh, cx, cy, spanW };
+      stageParts.eyes = { x: cx, y: cy, w: spanW };
+    }
+    // Preserve exact mouth geometry from rig.cfg
+    if (rig.mouth_x && rig.mouth_y && rig.mouth_h) {
+      const mUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"]);
+      const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_wide"]);
+      const aspect = mUnion ? (mUnion.w / Math.max(1, mUnion.h)) : (mItem ? (mItem.w / Math.max(1, mItem.h)) : 2.5);
+      const mh = Number(rig.mouth_h);
+      const mw = mh * (STAGE_H / STAGE_W) * aspect;
+      stageParts.mouth = { x: Number(rig.mouth_x), y: Number(rig.mouth_y), w: Math.max(0.03, mw) };
+    }
+  }
+}
+
+function computeSplitEyesFromStage(fallbackRig) {
+  if (splitEyeBase && stageParts.eyes) {
+    const p = stageParts.eyes;
+    const sc = p.w / Math.max(0.01, splitEyeBase.spanW);
+    return {
+      l: {
+        x: p.x + (splitEyeBase.elx - splitEyeBase.cx) * sc,
+        y: p.y + (splitEyeBase.ely - splitEyeBase.cy) * sc,
+        w: splitEyeBase.elw * sc,
+        h: splitEyeBase.elh * sc
+      },
+      r: {
+        x: p.x + (splitEyeBase.erx - splitEyeBase.cx) * sc,
+        y: p.y + (splitEyeBase.ery - splitEyeBase.cy) * sc,
+        w: splitEyeBase.erw * sc,
+        h: splitEyeBase.erh * sc
+      }
+    };
+  }
+  const rig = fallbackRig || {
+    eye_l_x: 0.45, eye_l_y: 0.23, eye_l_w: 0.065, eye_l_h: 0.036,
+    eye_r_x: 0.55, eye_r_y: 0.23, eye_r_w: 0.065, eye_r_h: 0.036
+  };
+  return {
+    l: { x: rig.eye_l_x, y: rig.eye_l_y, w: rig.eye_l_w, h: rig.eye_l_h },
+    r: { x: rig.eye_r_x, y: rig.eye_r_y, w: rig.eye_r_w, h: rig.eye_r_h }
+  };
+}
+
+function getActiveStageGroups() {
+  const present = new Set();
+  for (const it of queuedImportFiles) {
+    if (it.role === "props_overlay") { present.add("props_overlay"); continue; }
+    if (it.role.startsWith("eye_") || it.role.startsWith("eyes_")) { present.add("eyes"); continue; }
+    const meta = LAYER_ROLES.find(r => r.id === it.role);
+    if (meta && meta.group && DEFAULT_LAYER_ORDER.includes(meta.group)) present.add(meta.group);
+  }
+  return stageOrder.filter(k => present.has(k));
+}
+
+function syncStageSliders() {
+  const p = stageParts[activeStagePart];
+  if (!p) return;
+  const sNum = document.getElementById("partScaleVal");
+  const xNum = document.getElementById("partXVal");
+  const yNum = document.getElementById("partYVal");
+  document.getElementById("partScaleInp").value = Math.min(1.20, Math.max(0.01, p.w));
+  if (document.activeElement !== sNum) sNum.value = p.w.toFixed(3);
+  document.getElementById("partXInp").value = Math.min(0.95, Math.max(0.05, p.x));
+  if (document.activeElement !== xNum) xNum.value = p.x.toFixed(3);
+  document.getElementById("partYInp").value = Math.min(0.98, Math.max(0.05, p.y));
+  if (document.activeElement !== yNum) yNum.value = p.y.toFixed(3);
+}
+
+function moveStageLayer(key, dirFront) {
+  const active = getActiveStageGroups(); // back -> front
+  const posInActive = active.indexOf(key);
+  if (posInActive < 0) return;
+  const swapInActive = dirFront ? (posInActive + 1) : (posInActive - 1);
+  if (swapInActive < 0 || swapInActive >= active.length) return;
+  const otherKey = active[swapInActive];
+  const iA = stageOrder.indexOf(key);
+  const iB = stageOrder.indexOf(otherKey);
+  if (iA < 0 || iB < 0) return;
+  [stageOrder[iA], stageOrder[iB]] = [stageOrder[iB], stageOrder[iA]];
+  renderStagePartButtons();
+  drawComposerCanvas();
+}
+
+function renderStagePartButtons() {
+  const box = document.getElementById("stagePartBtns");
+  box.className = "zorder-list";
+  const groupsBackToFront = getActiveStageGroups();
+  if (groupsBackToFront.length && !groupsBackToFront.includes(activeStagePart)) {
+    activeStagePart = groupsBackToFront.includes("head") ? "head" : groupsBackToFront[0];
+  }
+  box.innerHTML = "";
+  // Display Front (top) -> Back (bottom) just like Photoshop/OBS layers!
+  const frontToBack = groupsBackToFront.slice().reverse();
+  frontToBack.forEach((g, idx) => {
+    const row = document.createElement("div");
+    row.className = "zorder-row" + (g === activeStagePart ? " active" : "");
+    row.onclick = () => { activeStagePart = g; renderStagePartButtons(); syncStageSliders(); drawComposerCanvas(); };
+
+    const left = document.createElement("div");
+    left.className = "z-name";
+    const num = document.createElement("span");
+    num.className = "z-idx";
+    num.textContent = idx === 0 ? "TOP" : (idx === frontToBack.length - 1 ? "BG" : `#${idx + 1}`);
+    const lbl = document.createElement("span");
+    lbl.textContent = PART_LABELS[g] || g;
+    left.append(num, lbl);
+
+    const btns = document.createElement("div");
+    btns.className = "z-btns";
+    const up = document.createElement("button");
+    up.className = "nudge"; up.textContent = "▲"; up.title = "Bring Forward";
+    up.disabled = idx === 0;
+    up.onclick = (e) => { e.stopPropagation(); moveStageLayer(g, true); };
+    const dn = document.createElement("button");
+    dn.className = "nudge"; dn.textContent = "▼"; dn.title = "Send Back";
+    dn.disabled = idx === frontToBack.length - 1;
+    dn.onclick = (e) => { e.stopPropagation(); moveStageLayer(g, false); };
+    btns.append(up, dn);
+
+    row.append(left, btns);
+    box.appendChild(row);
+  });
+  syncStageSliders();
+}
+
+function drawPartToCtx(ctx, cw, ch, item, part, refBounds = null) {
+  if (!item || !item.img || !part) return null;
+  const b = refBounds || item.bounds || { x: 0, y: 0, w: item.w, h: item.h };
+  const pw = part.w * cw;
+  const ph = pw * (b.h / Math.max(1, b.w));
+  const dx = part.x * cw - pw * 0.5;
+  const dy = part.y * ch - ph * 0.5;
+  ctx.drawImage(item.img, b.x, b.y, b.w, b.h, dx, dy, pw, ph);
+  return { dx, dy, pw, ph };
+}
+
+function getUnionBoundsForRoles(roles, refItem = null) {
+  let list = queuedImportFiles.filter(it => roles.includes(it.role) && it.img && it.bounds);
+  if (!list.length) return null;
+  // ONLY share pixel bounding boxes across images with the EXACT SAME dimensions!
+  // Otherwise a 277x77 crop box would crop empty corner padding (0,0,277,77) out of a 2172x724 image!
+  const targetW = refItem ? refItem.w : list[0].w;
+  const targetH = refItem ? refItem.h : list[0].h;
+  list = list.filter(it => it.w === targetW && it.h === targetH);
+  if (!list.length) return refItem ? refItem.bounds : null;
+  let minX = targetW, minY = targetH, maxX = 0, maxY = 0;
+  for (const it of list) {
+    minX = Math.min(minX, it.bounds.x);
+    minY = Math.min(minY, it.bounds.y);
+    maxX = Math.max(maxX, it.bounds.x + it.bounds.w);
+    maxY = Math.max(maxY, it.bounds.y + it.bounds.h);
+  }
+  return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+}
+
+function syncLiveRigToPreview(patch) {
+  if (!queuedImportFiles.length || !patch) return;
+  if (!mapperLoadedRig) mapperLoadedRig = Object.assign({}, cfg);
+  Object.assign(mapperLoadedRig, patch);
+
+  const eyeChanged = ["eye_l_x","eye_l_y","eye_l_w","eye_l_h","eye_r_x","eye_r_y","eye_r_w","eye_r_h","face_angle_deg"]
+    .some(k => patch[k] !== undefined);
+  if (eyeChanged && mapperLoadedRig.eye_l_x && mapperLoadedRig.eye_r_x) {
+    const elx = Number(mapperLoadedRig.eye_l_x), ely = Number(mapperLoadedRig.eye_l_y);
+    const elw = Number(mapperLoadedRig.eye_l_w || 0.065), elh = Number(mapperLoadedRig.eye_l_h || 0.036);
+    const erx = Number(mapperLoadedRig.eye_r_x), ery = Number(mapperLoadedRig.eye_r_y);
+    const erw = Number(mapperLoadedRig.eye_r_w || 0.065), erh = Number(mapperLoadedRig.eye_r_h || 0.036);
+    const leftEdge = elx - elw * 0.5;
+    const rightEdge = erx + erw * 0.5;
+    const cx = (leftEdge + rightEdge) * 0.5;
+    const cy = (ely + ery) * 0.5;
+    const spanW = Math.max(0.03, rightEdge - leftEdge);
+    splitEyeBase = { elx, ely, elw, elh, erx, ery, erw, erh, cx, cy, spanW };
+    stageParts.eyes = { x: cx, y: cy, w: spanW };
+  }
+
+  if (patch.mouth_x !== undefined || patch.mouth_y !== undefined || patch.mouth_h !== undefined) {
+    const mUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"]);
+    const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_wide"]);
+    const aspect = mUnion ? (mUnion.w / Math.max(1, mUnion.h)) : (mItem ? (mItem.w / Math.max(1, mItem.h)) : 2.5);
+    const mh = Number(mapperLoadedRig.mouth_h || 0.024);
+    const mw = mh * (STAGE_H / STAGE_W) * aspect;
+    stageParts.mouth = {
+      x: Number(mapperLoadedRig.mouth_x ?? 0.50),
+      y: Number(mapperLoadedRig.mouth_y ?? 0.28),
+      w: Math.max(0.015, mw)
+    };
+  }
+
+  if (patch.layer_order !== undefined) {
+    stageOrder = normalizeOrderArray(patch.layer_order);
+    renderStagePartButtons();
+  }
+  if (patch.test_eye !== undefined) {
+    const eyeMap = { 0: "open", 1: "happy", 2: "smug", 3: "closed", 4: "open", 5: "open" };
+    const mapped = eyeMap[patch.test_eye];
+    if (mapped) { previewEyeState = mapped; renderVariantPickers(); }
+  }
+  if (patch.test_mouth !== undefined) {
+    const mouthMap = { 0: "closed", 1: "small", 2: "ah", 3: "oh", 4: "cat", 5: "blep", 6: "wide", 7: "smile" };
+    const mapped = mouthMap[patch.test_mouth];
+    if (mapped) { previewMouthState = mapped; renderVariantPickers(); }
+  }
+  syncStageSliders();
+  drawComposerCanvas();
+}
+
+function drawRotatedImage(ctx, img, cx, cy, w, h, rad) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (Math.abs(rad) > 1e-4) ctx.rotate(rad);
+  ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+  ctx.restore();
+}
+
+function renderStageToCanvas(ctx, cw, ch, eyeState, mouthState, showSelection) {
+  ctx.clearRect(0, 0, cw, ch);
+  const rig = mapperLoadedRig || (cfg && cfg.eye_l_x ? cfg : null) || {
+    eye_l_x: 0.45, eye_l_y: 0.23, eye_l_w: 0.065, eye_l_h: 0.036,
+    eye_r_x: 0.55, eye_r_y: 0.23, eye_r_w: 0.065, eye_r_h: 0.036,
+    mouth_x: 0.50, mouth_y: 0.28, mouth_w: 0.068, mouth_h: 0.024
+  };
+
+  const eSt = eyeState || "open";
+  const mSt = mouthState || "closed";
+  const eyePairItem = getItemByRoles([`eyes_${eSt}_pair`, "eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"]);
+  const eyeLItem    = getItemByRoles([`eye_${eSt}_l`, "eye_open_l", "eye_closed_l", "eye_happy_l", "eye_smug_l"]);
+  const eyeRItem    = getItemByRoles([`eye_${eSt}_r`, "eye_open_r", "eye_closed_r", "eye_happy_r", "eye_smug_r"]);
+  const mouthItem   = getItemByRoles([`mouth_${mSt}`, "mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_oh", "mouth_wide", "mouth_cat", "mouth_blep"]);
+
+  const eyeUnion = getUnionBoundsForRoles(["eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"], eyePairItem);
+  const mouthUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"], mouthItem);
+
+  // Live Head Placement & Scale transform (matches C++ computeRigidPose 1:1 during preview!)
+  const pivX = Number(rig.head_pivot_x ?? 0.50) * cw;
+  const pivY = Number(rig.head_pivot_y ?? 0.25) * ch;
+  const hOffX = showSelection ? (Number(rig.head_off_x ?? 0) * cw) : 0;
+  const hOffY = showSelection ? (Number(rig.head_off_y ?? 0) * ch) : 0;
+  const hScale = showSelection ? Number(rig.head_scale ?? 1) : 1;
+  const hRotRad = showSelection ? (Number(rig.head_rot_deg ?? 0) * Math.PI / 180) : 0;
+  const faceRad = Number(rig.face_angle_deg ?? 0) * Math.PI / 180;
+  const hasHeadXform = showSelection && (Math.abs(hOffX) > 0.01 || Math.abs(hOffY) > 0.01 || Math.abs(hScale - 1) > 1e-4 || Math.abs(hRotRad) > 1e-4);
+
+  const withHeadXform = (fn) => {
+    ctx.save();
+    if (hasHeadXform) {
+      ctx.translate(pivX + hOffX, pivY + hOffY);
+      ctx.rotate(hRotRad);
+      ctx.scale(hScale, hScale);
+      ctx.translate(-pivX, -pivY);
+    }
+    fn();
+    ctx.restore();
+  };
+
+  let selRect = null;
+  let selInHeadSpace = false;
+  const headLayerSet = new Set(["back_hair", "head", "blush", "eyes", "mouth", "eyebrows", "glasses", "bangs"]);
+
+  const drawStruct = (key, item, inHead) => {
+    if (!item || !item.img) return;
+    const run = () => {
+      if (mapperMode === "raw") {
+        ctx.drawImage(item.img, 0, 0, cw, ch);
+      } else {
+        const r = drawPartToCtx(ctx, cw, ch, item, stageParts[key], null);
+        if (key === activeStagePart && r) { selRect = r; selInHeadSpace = inHead; }
+      }
+    };
+    if (inHead) withHeadXform(run); else run();
+  };
+
+  for (const key of stageOrder) {
+    if (key === "back_hair") drawStruct("back_hair", getItemByRoles(["back_hair"]), true);
+    else if (key === "neck_filler") drawStruct("neck_filler", getItemByRoles(["neck_filler"]), false);
+    else if (key === "body") drawStruct("body", getItemByRoles(["body"]), false);
+    else if (key === "head") drawStruct("head", getItemByRoles(["head"]), true);
+    else if (key === "props_overlay") drawStruct("props_overlay", getItemByRoles(["props_overlay"]), false);
+    else if (key === "blush") {
+      withHeadXform(() => {
+        const bSc = Number(rig.blush_scale ?? 0.8);
+        const bl = getItemByRoles(["blush"]);
+        if (showSelection && bSc > 0.01) {
+          const clx = Number(rig.cheek_l_x ?? 0.46) * cw, cly = Number(rig.cheek_l_y ?? 0.25) * ch;
+          const crx = Number(rig.cheek_r_x ?? 0.54) * cw, cry = Number(rig.cheek_r_y ?? 0.25) * ch;
+          if (bl && bl.img) {
+            const bw = cw * 0.095 * bSc, bh = ch * 0.044 * bSc;
+            ctx.save(); ctx.globalAlpha = 0.72;
+            drawRotatedImage(ctx, bl.img, clx, cly, bw, bh, faceRad);
+            drawRotatedImage(ctx, bl.img, crx, cry, bw, bh, faceRad);
+            ctx.restore();
+          } else {
+            const rx = cw * 0.055 * bSc, ry = ch * 0.028 * bSc;
+            for (const [bx, by] of [[clx, cly], [crx, cry]]) {
+              ctx.save();
+              ctx.translate(bx, by);
+              if (Math.abs(faceRad) > 1e-4) ctx.rotate(faceRad);
+              ctx.scale(1, ry / Math.max(1, rx));
+              const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+              grad.addColorStop(0, "rgba(255, 56, 108, 0.55)");
+              grad.addColorStop(1, "rgba(255, 56, 108, 0)");
+              ctx.fillStyle = grad;
+              ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            }
+          }
+        } else if (bl && bl.img && mapperMode === "compose" && !showSelection) {
+          // Keep clean neutral avatar.png thumbnail without forced blush
+        }
+      });
+    }
+    else if (key === "eyes") {
+      withHeadXform(() => {
+        if (eyePairItem && eyePairItem.img) {
+          const p = stageParts.eyes || { x: 0.50, y: 0.23, w: 0.16 };
+          const r = drawPartToCtx(ctx, cw, ch, eyePairItem, p, eyeUnion);
+          if (activeStagePart === "eyes" && r) { selRect = r; selInHeadSpace = true; }
+        } else {
+          const sp = (mapperMode === "compose") ? computeSplitEyesFromStage(rig) : {
+            l: { x: rig.eye_l_x || 0.45, y: rig.eye_l_y || 0.23, w: rig.eye_l_w || 0.065, h: rig.eye_l_h || 0.036 },
+            r: { x: rig.eye_r_x || 0.55, y: rig.eye_r_y || 0.23, w: rig.eye_r_w || 0.065, h: rig.eye_r_h || 0.036 }
+          };
+          let minX = cw, minY = ch, maxX = 0, maxY = 0;
+          if (eyeLItem && eyeLItem.img) {
+            const w = sp.l.w * cw, h = sp.l.h * ch, cx = sp.l.x * cw, cy = sp.l.y * ch;
+            drawRotatedImage(ctx, eyeLItem.img, cx, cy, w, h, faceRad);
+            minX = Math.min(minX, cx - w * 0.5); minY = Math.min(minY, cy - h * 0.5);
+            maxX = Math.max(maxX, cx + w * 0.5); maxY = Math.max(maxY, cy + h * 0.5);
+          }
+          if (eyeRItem && eyeRItem.img) {
+            const w = sp.r.w * cw, h = sp.r.h * ch, cx = sp.r.x * cw, cy = sp.r.y * ch;
+            drawRotatedImage(ctx, eyeRItem.img, cx, cy, w, h, faceRad);
+            minX = Math.min(minX, cx - w * 0.5); minY = Math.min(minY, cy - h * 0.5);
+            maxX = Math.max(maxX, cx + w * 0.5); maxY = Math.max(maxY, cy + h * 0.5);
+          }
+          if (activeStagePart === "eyes" && maxX > minX) {
+            selRect = { dx: minX, dy: minY, pw: maxX - minX, ph: maxY - minY };
+            selInHeadSpace = true;
+          }
+        }
+      });
+    }
+    else if (key === "mouth") {
+      withHeadXform(() => {
+        if (mouthItem && mouthItem.img) {
+          if (mapperMode === "compose") {
+            const p = stageParts.mouth;
+            if (p) {
+              const b = mouthUnion || mouthItem.bounds || { x: 0, y: 0, w: mouthItem.w, h: mouthItem.h };
+              const pw = p.w * cw, ph = pw * (b.h / Math.max(1, b.w));
+              const cx = p.x * cw, cy = p.y * ch;
+              ctx.save();
+              ctx.translate(cx, cy);
+              if (Math.abs(faceRad) > 1e-4) ctx.rotate(faceRad);
+              ctx.drawImage(mouthItem.img, b.x, b.y, b.w, b.h, -pw * 0.5, -ph * 0.5, pw, ph);
+              ctx.restore();
+              if (activeStagePart === "mouth") {
+                selRect = { dx: cx - pw * 0.5, dy: cy - ph * 0.5, pw, ph };
+                selInHeadSpace = true;
+              }
+            }
+          } else {
+            const aspect = mouthItem.img.width / Math.max(1, mouthItem.img.height);
+            const mh = (rig.mouth_h || 0.024) * ch;
+            const mw = mh * aspect;
+            drawRotatedImage(ctx, mouthItem.img, (rig.mouth_x || 0.50) * cw, (rig.mouth_y || 0.28) * ch, mw, mh, faceRad);
+          }
+        }
+      });
+    }
+    else if (key === "eyebrows") drawStruct("eyebrows", getItemByRoles(["eyebrows"]), true);
+    else if (key === "glasses")  drawStruct("glasses",  getItemByRoles(["glasses"]),  true);
+    else if (key === "bangs")    drawStruct("bangs",    getItemByRoles(["bangs"]),    true);
+  }
+
+  if (showSelection) {
+    const z = Math.max(1, previewZoom);
+    if (mapperMode === "compose" && selRect) {
+      const drawBox = () => {
+        ctx.strokeStyle = "#4ee1ff";
+        ctx.lineWidth = 2 / z;
+        ctx.setLineDash([6 / z, 4 / z]);
+        ctx.strokeRect(selRect.dx, selRect.dy, selRect.pw, selRect.ph);
+      };
+      if (selInHeadSpace) withHeadXform(drawBox); else { ctx.save(); drawBox(); ctx.restore(); }
+    }
+    // Subtle magenta neck-pivot crosshair so Neck Pivot X/Y changes are immediately visible
+    ctx.save();
+    const rPx = 7 / z;
+    ctx.strokeStyle = "rgba(255, 79, 163, 0.85)";
+    ctx.lineWidth = 1.6 / z;
+    ctx.beginPath();
+    ctx.moveTo(pivX - rPx, pivY); ctx.lineTo(pivX + rPx, pivY);
+    ctx.moveTo(pivX, pivY - rPx); ctx.lineTo(pivX, pivY + rPx);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(pivX, pivY, 3 / z, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawComposerCanvas() {
+  const canvas = document.getElementById("composerCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const cw = canvas.width, ch = canvas.height;
+  ctx.save();
+  ctx.clearRect(0, 0, cw, ch);
+  if (previewZoom > 1.01) {
+    ctx.translate(cw * 0.5, ch * 0.5);
+    ctx.scale(previewZoom, previewZoom);
+    ctx.translate(-previewPanX * cw, -previewPanY * ch);
+  }
+  renderStageToCanvas(ctx, cw, ch, previewEyeState, previewMouthState, true);
+  ctx.restore();
+}
+
+async function addFilesToImportQueue(filePairs, suggestedName = "", isRemapId = "") {
+  const wasEmpty = queuedImportFiles.length === 0;
+  let added = 0;
+  for (const { file, relPath } of filePairs) {
+    const low = (file.name || "").toLowerCase();
+    const isCfg = low === "rig.cfg";
+    const isPng = low.endsWith(".png");
+    if (!isCfg && !isPng) continue;
+
+    let img = null, url = "", w = 0, h = 0, bounds = null;
+    if (isPng) {
+      try {
+        const loaded = await loadImageFromFile(file);
+        img = loaded.img; url = loaded.url;
+        w = img.width; h = img.height;
+        bounds = computeAlphaBounds(img);
+      } catch { continue; }
+    }
+    const role = guessLayerRole(file.name, w, h);
+    const key = file.name.toLowerCase();
+    const idx = queuedImportFiles.findIndex(x => x.name.toLowerCase() === key);
+    const rec = { name: file.name, relPath, file, isCfg, role, img, url, w, h, bounds };
+    if (idx >= 0) {
+      if (queuedImportFiles[idx].url) URL.revokeObjectURL(queuedImportFiles[idx].url);
+      queuedImportFiles[idx] = rec;
+    } else {
+      queuedImportFiles.push(rec);
+    }
+    added++;
+  }
+  if (isRemapId) mapperRemapAvatar = isRemapId;
+  const nameInp = document.getElementById("newAvName");
+  if (suggestedName && (!nameInp.value.trim() || isRemapId)) nameInp.value = suggestedName;
+
+  if (added > 0) {
+    mapperMode = "compose";
+    if (wasEmpty || isRemapId) {
+      const pre = detectPreAligned();
+      mapperStartedPreAligned = pre;
+      dirtyParts.clear();
+      if (pre) initStageFromPreAligned();
+      else autoFitStage();
+    } else {
+      // Preserve existing user adjustments; only fill in any newly added missing part
+      const prev = JSON.parse(JSON.stringify(stageParts));
+      autoFitStage();
+      Object.assign(stageParts, prev);
+    }
+    renderImportQueue();
+  }
+  return added;
+}
+
+async function loadExistingAvatarIntoMapper(avId) {
+  showToast(`Loading ${formatSeatLabel(avId)} layers…`);
+  try {
+    const res = await fetch(`/api/avatars/${encodeURIComponent(avId)}/files`);
+    const data = await res.json();
+    const files = (data.files || []);
+    const spriteFiles = files.filter(f => f.startsWith("sprites/"));
+    const toLoad = spriteFiles.length ? spriteFiles : files.filter(f => f.endsWith(".png"));
+    if (!toLoad.length) { showToast("No PNG layers found for this avatar"); return; }
+
+    clearImportQueue();
+    // Also fetch existing rig.cfg (if present) so Pre-Aligned previews place eyes/mouth accurately!
+    if (files.includes("rig.cfg")) {
+      try {
+        const rr = await fetch(`/api/avatars/${encodeURIComponent(avId)}/file?path=rig.cfg`);
+        if (rr.ok) mapperLoadedRig = parseRigCfgText(await rr.text());
+      } catch {}
+    }
+    const pairs = [];
+    for (const rel of toLoad) {
+      const r = await fetch(`/api/avatars/${encodeURIComponent(avId)}/file?path=${encodeURIComponent(rel)}`);
+      if (!r.ok) continue;
+      const blob = await r.blob();
+      const baseName = rel.split("/").pop();
+      const file = new File([blob], baseName, { type: blob.type || "image/png" });
+      pairs.push({ file, relPath: rel });
+    }
+    await addFilesToImportQueue(pairs, avId, avId);
+    const savedOrder = (mapperLoadedRig && mapperLoadedRig.layer_order)
+      || (cfg && cfg.active_avatar === avId && cfg.layer_order);
+    if (savedOrder) {
+      stageOrder = normalizeOrderArray(savedOrder);
+      renderStagePartButtons();
+      drawComposerCanvas();
+    }
+    document.getElementById("avDropZone").scrollIntoView({ behavior: "smooth", block: "center" });
+    showToast(`Loaded ${pairs.length} layers for ${formatSeatLabel(avId)} — align & click Save & Activate!`);
+  } catch {
+    showToast("Failed to load avatar layers");
+  }
+}
+
+function clearImportQueue() {
+  for (const it of queuedImportFiles) if (it.url) URL.revokeObjectURL(it.url);
+  queuedImportFiles = [];
+  mapperRemapAvatar = "";
+  mapperLoadedRig = null;
+  splitEyeBase = null;
+  mapperStartedPreAligned = false;
+  dirtyParts.clear();
+  previewEyeState = "open";
+  previewMouthState = "closed";
+  previewRolePick = {};
+  stageOrder = DEFAULT_LAYER_ORDER.slice();
+  renderImportQueue();
+}
+
+function renderImportQueue() {
+  const panel = document.getElementById("mapperPanel");
+  const listEl = document.getElementById("mapperList");
+  const commitBtn = document.getElementById("commitImportBtn");
+  const clearBtn = document.getElementById("clearQueueBtn");
+  const hint = document.getElementById("avDropHint");
+
+  if (!queuedImportFiles.length) {
+    panel.classList.remove("open");
+    commitBtn.style.display = "none";
+    clearBtn.style.display = "none";
+    hint.innerHTML = 'Drag &amp; drop a PNG, multiple layer PNGs, or an entire avatar folder here (or click <b>Edit / Map Layers</b> on any existing avatar above to assign roles &amp; align its parts).';
+    syncRigAlignDrawer();
+    return;
+  }
+
+  panel.classList.add("open");
+  syncRigAlignDrawer();
+  commitBtn.style.display = "inline-flex";
+  clearBtn.style.display = "inline-flex";
+  const mappedCount = queuedImportFiles.filter(x => x.role !== "skip").length;
+  commitBtn.textContent = mapperRemapAvatar
+    ? `Save & Activate ${formatSeatLabel(mapperRemapAvatar)} (${mappedCount} layers)`
+    : `Upload & Activate (${mappedCount} layers)`;
+  hint.textContent = `${queuedImportFiles.length} file${queuedImportFiles.length === 1 ? "" : "s"} loaded — verify each layer's role below, align on the preview, then click Save & Activate.`;
+
+  listEl.innerHTML = "";
+  const hasAnyMouth = queuedImportFiles.some(x => x.role && x.role.startsWith("mouth_"));
+  const hasClosedMouth = queuedImportFiles.some(x => x.role === "mouth_closed");
+  if (hasAnyMouth && !hasClosedMouth) {
+    const tip = document.createElement("div");
+    tip.className = "mapper-tip";
+    tip.innerHTML = "<b>Tip:</b> No <b>Mouth: Closed</b> sprite mapped yet — LiteVTuber will use <b>Small</b> when silent. You can assign any idle mouth file to <b>Mouth: Closed</b> below.";
+    listEl.appendChild(tip);
+  }
+  queuedImportFiles.forEach((it, idx) => {
+    const row = document.createElement("div");
+    row.className = "mapper-row";
+
+    const th = document.createElement("div");
+    th.className = "mapper-thumb";
+    if (it.url) {
+      const im = document.createElement("img");
+      im.src = it.url;
+      th.appendChild(im);
+    } else {
+      th.textContent = "CFG";
+      th.style.fontSize = "0.7rem";
+      th.style.color = "var(--cyan)";
+    }
+
+    const info = document.createElement("div");
+    info.style.minWidth = "0";
+    const fn = document.createElement("div");
+    fn.className = "mapper-fname";
+    fn.title = it.name;
+    fn.textContent = it.name;
+    const dim = document.createElement("div");
+    dim.className = "mapper-dim";
+    dim.textContent = it.isCfg ? "Config file" : `${it.w}×${it.h}`;
+    info.append(fn, dim);
+
+    const sel = document.createElement("select");
+    for (const r of LAYER_ROLES) {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = r.label;
+      if (r.id === it.role) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.onchange = () => {
+      it.role = sel.value;
+      const meta = LAYER_ROLES.find(r => r.id === it.role);
+      if (meta && meta.group && PART_LABELS[meta.group]) activeStagePart = meta.group;
+      renderStagePartButtons();
+      renderVariantPickers();
+      drawComposerCanvas();
+      const mc = queuedImportFiles.filter(x => x.role !== "skip").length;
+      commitBtn.textContent = mapperRemapAvatar
+        ? `Save & Activate ${formatSeatLabel(mapperRemapAvatar)} (${mc} layers)`
+        : `Upload & Activate (${mc} layers)`;
+    };
+
+    const rm = document.createElement("button");
+    rm.className = "nudge";
+    rm.textContent = "×";
+    rm.title = "Remove file";
+    rm.onclick = () => {
+      if (it.url) URL.revokeObjectURL(it.url);
+      queuedImportFiles.splice(idx, 1);
+      renderImportQueue();
+    };
+
+    row.append(th, info, sel, rm);
+    listEl.appendChild(row);
+  });
+
+  renderStagePartButtons();
+  renderVariantPickers();
+  drawComposerCanvas();
+}
+
+function canvasToPngBlob(canvas) {
+  return new Promise(resolve => canvas.toBlob(b => resolve(b), "image/png"));
+}
+
+async function uploadBlob(id, target, blobOrBuf) {
+  const r = await fetch(`/api/avatars/upload?id=${encodeURIComponent(id)}&file=${encodeURIComponent(target)}`, {
+    method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: blobOrBuf
+  });
+  const d = await r.json();
+  return !!d.ok;
+}
+
+async function renderCroppedSpriteBlob(img, box, maxW = 280) {
+  const sc = Math.min(1, maxW / Math.max(1, box.w));
+  const ow = Math.max(16, Math.round(box.w * sc));
+  const oh = Math.max(16, Math.round(box.h * sc));
+  const c = document.createElement("canvas");
+  c.width = ow; c.height = oh;
+  c.getContext("2d").drawImage(img, box.x, box.y, box.w, box.h, 0, 0, ow, oh);
+  return await canvasToPngBlob(c);
+}
+
+async function runQueuedImport() {
+  if (!queuedImportFiles.length) return;
+  let typed = document.getElementById("newAvName").value.trim();
+  if (!typed) {
+    const defName = queuedImportFiles.length === 1
+      ? queuedImportFiles[0].name.replace(/\.[^.]+$/, "")
+      : "custom_avatar";
+    typed = prompt("Name for this avatar:", defName) || "";
+  }
+  const id = slugifyAvatarName(typed);
+  if (!id) return;
+
+  const commitBtn = document.getElementById("commitImportBtn");
+  commitBtn.disabled = true;
+
+  const activeItems = queuedImportFiles.filter(x => x.role !== "skip");
+  // Single simple PNG shortcut
+  if (activeItems.length === 1 && !activeItems[0].isCfg && !["body", "head"].includes(activeItems[0].role)) {
+    commitBtn.textContent = "Uploading PNG…";
+    const ok = await uploadBlob(id, "avatar.png", await activeItems[0].file.arrayBuffer());
+    commitBtn.disabled = false;
+    if (!ok) { showToast("Upload failed"); renderImportQueue(); return; }
+    await fetch("/api/avatars/select", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ id }) });
+    clearImportQueue();
+    document.getElementById("newAvName").value = "";
+    thumbBust = Date.now();
+    showToast(`Imported & switched to ${formatSeatLabel(id)}!`);
+    setTimeout(() => { loadAvatars(); loadConfig(); }, 220);
+    return;
+  }
+
+  // Clear stale old unmapped PNGs when remapping an existing avatar
+  if (mapperRemapAvatar && mapperRemapAvatar === id) {
+    commitBtn.textContent = "Cleaning old layer names…";
+    await fetch("/api/avatars/clear-sprites", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ id })
+    });
+  }
+
+  const uploads = []; // [{ target, data }]
+  let hasRigCfg = false;
+  let hasCustomThumb = false;
+
+  // 1. Structural full-canvas layers
+  const structRoles = ["body", "head", "bangs", "back_hair", "eyebrows", "glasses", "neck_filler", "props_overlay", "blush"];
+  for (const it of activeItems) {
+    const meta = LAYER_ROLES.find(r => r.id === it.role);
+    if (!meta || !meta.target) continue;
+    if (it.role === "rig_cfg") {
+      hasRigCfg = true;
+      uploads.push({ target: "rig.cfg", data: await it.file.arrayBuffer() });
+    } else if (it.role === "avatar_thumb") {
+      hasCustomThumb = true;
+      uploads.push({ target: "avatar.png", data: await it.file.arrayBuffer() });
+    } else if (structRoles.includes(it.role)) {
+      const keepLossless = mapperStartedPreAligned && !dirtyParts.has(meta.group) && it.w === STAGE_W && it.h === STAGE_H;
+      if (!keepLossless && it.role !== "blush") {
+        const c = document.createElement("canvas");
+        c.width = STAGE_W; c.height = STAGE_H;
+        drawPartToCtx(c.getContext("2d"), STAGE_W, STAGE_H, it, stageParts[meta.group], null);
+        uploads.push({ target: meta.target, data: await canvasToPngBlob(c) });
+      } else {
+        uploads.push({ target: meta.target, data: await it.file.arrayBuffer() });
+      }
+    }
+  }
+
+  // 2. Paired eyes (auto-split down center into crisp L/R sprites, grouped safely by source dimensions!)
+  const pairEyeItems = activeItems.filter(it => it.role.startsWith("eyes_") && it.role.endsWith("_pair") && it.img);
+  let computedEyeL = null, computedEyeR = null;
+  if (pairEyeItems.length) {
+    const primaryEye = pairEyeItems.find(x => x.role === "eyes_open_pair") || pairEyeItems[0];
+    const eyeUnion = getUnionBoundsForRoles(["eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"], primaryEye);
+    const getEyeSplitBoxes = (refIt) => {
+      const same = pairEyeItems.filter(x => x.w === refIt.w && x.h === refIt.h);
+      const midX = Math.round(refIt.w * 0.5);
+      let lMinX = midX, lMinY = refIt.h, lMaxX = 0, lMaxY = 0;
+      let rMinX = refIt.w, rMinY = refIt.h, rMaxX = midX, rMaxY = 0;
+      for (const it of same) {
+        const lb = computeAlphaBounds(it.img, 0, 0.5);
+        const rb = computeAlphaBounds(it.img, 0.5, 1.0);
+        lMinX = Math.min(lMinX, lb.x); lMinY = Math.min(lMinY, lb.y);
+        lMaxX = Math.max(lMaxX, lb.x + lb.w); lMaxY = Math.max(lMaxY, lb.y + lb.h);
+        rMinX = Math.min(rMinX, rb.x); rMinY = Math.min(rMinY, rb.y);
+        rMaxX = Math.max(rMaxX, rb.x + rb.w); rMaxY = Math.max(rMaxY, rb.y + rb.h);
+      }
+      return {
+        leftBox:  { x: lMinX, y: lMinY, w: Math.max(8, lMaxX - lMinX), h: Math.max(8, lMaxY - lMinY) },
+        rightBox: { x: rMinX, y: rMinY, w: Math.max(8, rMaxX - rMinX), h: Math.max(8, rMaxY - rMinY) }
+      };
+    };
+
+    for (const it of pairEyeItems) {
+      const { leftBox, rightBox } = getEyeSplitBoxes(it);
+      const state = it.role.replace(/^eyes_/, "").replace(/_pair$/, ""); // open | closed | happy | smug
+      uploads.push({ target: `sprites/eye_${state}_l.png`, data: await renderCroppedSpriteBlob(it.img, leftBox, 280) });
+      uploads.push({ target: `sprites/eye_${state}_r.png`, data: await renderCroppedSpriteBlob(it.img, rightBox, 280) });
+    }
+
+    // Compute exact normalized stage coordinates for Left & Right eyes from the primary pair's layout!
+    if (mapperMode === "compose" && stageParts.eyes && eyeUnion) {
+      const { leftBox, rightBox } = getEyeSplitBoxes(primaryEye);
+      const p = stageParts.eyes;
+      const pw = p.w * STAGE_W;
+      const ph = pw * (eyeUnion.h / Math.max(1, eyeUnion.w));
+      const dx = p.x * STAGE_W - pw * 0.5;
+      const dy = p.y * STAGE_H - ph * 0.5;
+      const sx = pw / Math.max(1, eyeUnion.w);
+      const sy = ph / Math.max(1, eyeUnion.h);
+      const mapBox = (bx) => ({
+        x: (dx + (bx.x - eyeUnion.x + bx.w * 0.5) * sx) / STAGE_W,
+        y: (dy + (bx.y - eyeUnion.y + bx.h * 0.5) * sy) / STAGE_H,
+        w: (bx.w * sx) / STAGE_W,
+        h: (bx.h * sy) / STAGE_H
+      });
+      computedEyeL = mapBox(leftBox);
+      computedEyeR = mapBox(rightBox);
+    }
+  }
+
+  // 3. Individual L/R eye files
+  let hasSplitEyes = false;
+  for (const it of activeItems) {
+    if (it.role.startsWith("eye_") && it.img) {
+      hasSplitEyes = true;
+      const meta = LAYER_ROLES.find(r => r.id === it.role);
+      if (meta && meta.target) uploads.push({ target: meta.target, data: await it.file.arrayBuffer() });
+    }
+  }
+  if (!computedEyeL && hasSplitEyes && mapperMode === "compose") {
+    const sp = computeSplitEyesFromStage(mapperLoadedRig);
+    computedEyeL = sp.l;
+    computedEyeR = sp.r;
+  }
+
+  // 4. Mouth sprites (per-dimension union crop box so mixed resolutions NEVER crop blank corners!)
+  const MOUTH_ROLES = ["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"];
+  const mouthItems = activeItems.filter(it => it.role.startsWith("mouth_") && it.img);
+  let computedMouth = null;
+  if (mouthItems.length) {
+    for (const it of mouthItems) {
+      const meta = LAYER_ROLES.find(r => r.id === it.role);
+      if (!meta || !meta.target) continue;
+      const myBox = getUnionBoundsForRoles(MOUTH_ROLES, it) || it.bounds;
+      if (mapperMode === "compose" && myBox) {
+        uploads.push({ target: meta.target, data: await renderCroppedSpriteBlob(it.img, myBox, 280) });
+      } else {
+        uploads.push({ target: meta.target, data: await it.file.arrayBuffer() });
+      }
+    }
+    const primaryMouth = mouthItems.find(x => x.role === "mouth_closed") || mouthItems[0];
+    const primaryBox = getUnionBoundsForRoles(MOUTH_ROLES, primaryMouth) || primaryMouth.bounds;
+    if (mapperMode === "compose" && stageParts.mouth && primaryBox) {
+      const p = stageParts.mouth;
+      const pw = p.w * STAGE_W;
+      const ph = pw * (primaryBox.h / Math.max(1, primaryBox.w));
+      computedMouth = { x: p.x, y: p.y, w: pw / STAGE_W, h: ph / STAGE_H };
+    }
+  }
+
+  // 5. Bake full assembled avatar.png thumbnail cleanly (eyes & mouths at exact coords, NEVER stretched!)
+  if (!hasCustomThumb) {
+    const thumbCanvas = document.createElement("canvas");
+    thumbCanvas.width = STAGE_W; thumbCanvas.height = STAGE_H;
+    renderStageToCanvas(thumbCanvas.getContext("2d"), STAGE_W, STAGE_H, "open", "closed", false);
+    uploads.push({ target: "avatar.png", data: await canvasToPngBlob(thumbCanvas) });
+  }
+
+  // 6. Auto-generate or merge matching rig.cfg (preserving all untouched settings on existing avatars!)
+  if (mapperMode === "compose" && !hasRigCfg) {
+    const prev = mapperLoadedRig || {};
+    const merged = Object.assign({}, prev);
+    const hp = stageParts.head || { x: 0.50, y: 0.24, w: 0.28 };
+    const headIt = getItemByRoles(["head"]);
+    const headAr = (headIt && headIt.bounds) ? (headIt.bounds.h / Math.max(1, headIt.bounds.w)) : 1.1;
+    const headH = hp.w * headAr * (STAGE_W / STAGE_H);
+    const pivotX = hp.x;
+    const pivotY = Math.min(0.85, hp.y + headH * 0.36);
+
+    const eL = computedEyeL || { x: hp.x - hp.w * 0.20, y: hp.y - headH * 0.06, w: hp.w * 0.26, h: headH * 0.14 };
+    const eR = computedEyeR || { x: hp.x + hp.w * 0.20, y: hp.y - headH * 0.06, w: hp.w * 0.26, h: headH * 0.14 };
+    const m  = computedMouth || { x: hp.x, y: hp.y + headH * 0.16, w: hp.w * 0.28, h: headH * 0.10 };
+
+    merged.avatar_path = `assets/avatars/${id}/avatar.png`;
+    if (!mapperStartedPreAligned || dirtyParts.has("head") || merged.head_pivot_x === undefined) {
+      merged.head_pivot_x = pivotX.toFixed(4);
+      merged.head_pivot_y = pivotY.toFixed(4);
+      merged.head_center_x = hp.x.toFixed(4);
+      merged.head_center_y = hp.y.toFixed(4);
+      merged.head_off_x = 0;
+      merged.head_off_y = 0;
+      merged.head_scale = 1;
+      merged.head_rot_deg = 0;
+    }
+    if (merged.face_angle_deg === undefined) merged.face_angle_deg = 0;
+    if (!mapperStartedPreAligned || dirtyParts.has("eyes") || pairEyeItems.length > 0 || merged.eye_l_x === undefined) {
+      merged.eye_l_x = eL.x.toFixed(4);
+      merged.eye_l_y = eL.y.toFixed(4);
+      merged.eye_l_w = eL.w.toFixed(4);
+      merged.eye_l_h = eL.h.toFixed(4);
+      merged.eye_r_x = eR.x.toFixed(4);
+      merged.eye_r_y = eR.y.toFixed(4);
+      merged.eye_r_w = eR.w.toFixed(4);
+      merged.eye_r_h = eR.h.toFixed(4);
+      if (merged.cheek_l_x === undefined || dirtyParts.has("eyes")) {
+        merged.cheek_l_x = eL.x.toFixed(4);
+        merged.cheek_l_y = (eL.y + eL.h * 0.95).toFixed(4);
+        merged.cheek_r_x = eR.x.toFixed(4);
+        merged.cheek_r_y = (eR.y + eR.h * 0.95).toFixed(4);
+      }
+    }
+    if (!mapperStartedPreAligned || dirtyParts.has("mouth") || merged.mouth_x === undefined) {
+      merged.mouth_x = m.x.toFixed(4);
+      merged.mouth_y = m.y.toFixed(4);
+      merged.mouth_w = m.w.toFixed(4);
+      merged.mouth_h = m.h.toFixed(4);
+    }
+    if (merged.blush_scale === undefined) merged.blush_scale = 0.8;
+    if (merged.head_motion === undefined) merged.head_motion = 1;
+    if (merged.body_bounce === undefined) merged.body_bounce = 0;
+    if (merged.seat === undefined) merged.seat = "none";
+    if (merged.tentacle_scale === undefined) merged.tentacle_scale = 0.82;
+    if (merged.show_tentacles === undefined) merged.show_tentacles = 0;
+    merged.layer_order = stageOrder.join(",");
+
+    const lines = ["# Saved by LiteVTuber Layer Mapper"];
+    for (const [k, v] of Object.entries(merged)) {
+      if (v !== undefined && v !== null) lines.push(`${k}=${v}`);
+    }
+    uploads.push({ target: "rig.cfg", data: new TextEncoder().encode(lines.join("\n") + "\n") });
+  }
+
+  let uploaded = 0, failed = 0;
+  for (let i = 0; i < uploads.length; i++) {
+    commitBtn.textContent = `Uploading ${i + 1}/${uploads.length}…`;
+    try {
+      const ok = await uploadBlob(id, uploads[i].target, uploads[i].data);
+      if (ok) uploaded++; else failed++;
+    } catch { failed++; }
+  }
+
+  commitBtn.disabled = false;
+  if (uploaded === 0) {
+    showToast("Upload failed — assign at least one layer role");
+    renderImportQueue();
+    return;
+  }
+
+  const savedStageOrderCsv = stageOrder.join(",");
+  const wasRawMode = (mapperMode === "raw");
+
+  await fetch("/api/avatars/select", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ id })
+  });
+  await fetch("/api/reload", { method: "POST" });
+  if (wasRawMode && !hasRigCfg) {
+    // Persist any layer order changes made in Pre-Aligned mode right into rig.cfg!
+    setTimeout(async () => {
+      await fetch("/api/config", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ layer_order: savedStageOrderCsv })
+      });
+      await fetch("/api/save", { method: "POST" });
+      loadConfig();
+    }, 260);
+  }
+  clearImportQueue();
+  document.getElementById("newAvName").value = "";
+  thumbBust = Date.now();
+  showToast(`Assembled ${uploaded} layer files & activated ${formatSeatLabel(id)}!`);
+  setTimeout(() => { loadAvatars(); loadConfig(); }, 320);
+}
+
+// Composer interactions (zoom, preview toggles, sliders, direct canvas drag & wheel scale)
+document.querySelectorAll("#pvZoomBtns button").forEach(btn => {
+  btn.onclick = () => {
+    previewZoom = parseFloat(btn.dataset.z) || 1.0;
+    document.querySelectorAll("#pvZoomBtns button").forEach(b => b.classList.toggle("active", b === btn));
+    if (previewZoom <= 1.01) {
+      previewPanX = 0.50; previewPanY = 0.50;
+    } else {
+      const focus = stageParts.head || { x: 0.50, y: 0.24 };
+      previewPanX = focus.x;
+      previewPanY = focus.y;
+    }
+    drawComposerCanvas();
+  };
+});
+document.getElementById("pvResetBtn").onclick = () => {
+  autoFitStage();
+  for (const k of Object.keys(stageParts)) dirtyParts.add(k);
+  syncStageSliders();
+  drawComposerCanvas();
+};
+function setStageProp(prop, val, minV, maxV) {
+  if (!stageParts[activeStagePart] || Number.isNaN(val)) return;
+  dirtyParts.add(activeStagePart);
+  stageParts[activeStagePart][prop] = Math.max(minV, Math.min(maxV, val));
+  syncStageSliders();
+  drawComposerCanvas();
+}
+function bindStageControl(prop, inpId, numId, minusId, plusId, minV, maxV) {
+  const inp = document.getElementById(inpId);
+  const num = document.getElementById(numId);
+  inp.oninput = () => setStageProp(prop, parseFloat(inp.value), minV, maxV);
+  num.onchange = () => { setStageProp(prop, parseFloat(num.value), minV, maxV); num.value = stageParts[activeStagePart][prop].toFixed(3); };
+  num.onkeydown = (e) => { if (e.key === "Enter") { setStageProp(prop, parseFloat(num.value), minV, maxV); num.blur(); } };
+  document.getElementById(minusId).onclick = (e) => {
+    const p = stageParts[activeStagePart]; if (!p) return;
+    setStageProp(prop, p[prop] - (e.shiftKey ? 0.0005 : 0.002), minV, maxV);
+  };
+  document.getElementById(plusId).onclick = (e) => {
+    const p = stageParts[activeStagePart]; if (!p) return;
+    setStageProp(prop, p[prop] + (e.shiftKey ? 0.0005 : 0.002), minV, maxV);
+  };
+}
+bindStageControl("w", "partScaleInp", "partScaleVal", "partScaleMinus", "partScalePlus", 0.01, 2.00);
+bindStageControl("x", "partXInp",     "partXVal",     "partXMinus",     "partXPlus",     0.00, 1.00);
+bindStageControl("y", "partYInp",     "partYVal",     "partYMinus",     "partYPlus",     0.00, 1.00);
+
+// Arrow keys nudge selected stage part by ~1px (0.001) when mapper is open and no input is focused
+document.addEventListener("keydown", (e) => {
+  if (!queuedImportFiles.length || !stageParts[activeStagePart]) return;
+  const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "select" || tag === "textarea") return;
+  const d = e.shiftKey ? 0.005 : 0.001;
+  if (e.key === "ArrowLeft")  { e.preventDefault(); setStageProp("x", stageParts[activeStagePart].x - d, 0, 1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); setStageProp("x", stageParts[activeStagePart].x + d, 0, 1); }
+  if (e.key === "ArrowUp")    { e.preventDefault(); setStageProp("y", stageParts[activeStagePart].y - d, 0, 1); }
+  if (e.key === "ArrowDown")  { e.preventDefault(); setStageProp("y", stageParts[activeStagePart].y + d, 0, 1); }
+});
+
+{
+  const cv = document.getElementById("composerCanvas");
+  let dragging = false, panning = false, startMx = 0, startMy = 0, startPx = 0, startPy = 0;
+  cv.onpointerdown = (e) => {
+    const rect = cv.getBoundingClientRect();
+    startMx = (e.clientX - rect.left) / rect.width;
+    startMy = (e.clientY - rect.top) / rect.height;
+    if ((e.shiftKey || e.button === 1) && previewZoom > 1.01) {
+      panning = true;
+      cv.setPointerCapture(e.pointerId);
+      startPx = previewPanX; startPy = previewPanY;
+      return;
+    }
+    if (!stageParts[activeStagePart]) return;
+    dragging = true;
+    cv.setPointerCapture(e.pointerId);
+    startPx = stageParts[activeStagePart].x;
+    startPy = stageParts[activeStagePart].y;
+  };
+  cv.onpointermove = (e) => {
+    const rect = cv.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width;
+    const my = (e.clientY - rect.top) / rect.height;
+    if (panning) {
+      previewPanX = Math.max(0.05, Math.min(0.95, startPx - (mx - startMx) / previewZoom));
+      previewPanY = Math.max(0.05, Math.min(0.95, startPy - (my - startMy) / previewZoom));
+      drawComposerCanvas();
+      return;
+    }
+    if (!dragging || !stageParts[activeStagePart]) return;
+    dirtyParts.add(activeStagePart);
+    stageParts[activeStagePart].x = Math.max(0.05, Math.min(0.95, startPx + (mx - startMx) / previewZoom));
+    stageParts[activeStagePart].y = Math.max(0.05, Math.min(0.98, startPy + (my - startMy) / previewZoom));
+    syncStageSliders(); drawComposerCanvas();
+  };
+  cv.onpointerup = () => { dragging = false; panning = false; };
+  cv.onwheel = (e) => {
+    if (!stageParts[activeStagePart]) return;
+    e.preventDefault();
+    dirtyParts.add(activeStagePart);
+    const baseStep = e.shiftKey ? 0.002 : 0.006;
+    const step = baseStep / Math.sqrt(previewZoom);
+    const delta = e.deltaY < 0 ? step : -step;
+    stageParts[activeStagePart].w = Math.max(0.01, Math.min(2.00, stageParts[activeStagePart].w + delta));
+    syncStageSliders(); drawComposerCanvas();
+  };
+}
+
+document.getElementById("clearQueueBtn").onclick = () => clearImportQueue();
+document.getElementById("commitImportBtn").onclick = () => runQueuedImport();
+
+document.getElementById("importPackBtn").onclick = () => {
+  document.getElementById("importPackInput").value = "";
+  document.getElementById("importPackInput").click();
+};
+document.getElementById("importPackInput").onchange = async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  const added = await addFilesToImportQueue(files.map(f => ({ file: f, relPath: f.name })));
+  if (added === 0) showToast("Select .png or rig.cfg files");
+};
+
+document.getElementById("importFolderBtn").onclick = () => {
+  document.getElementById("importFolderInput").value = "";
+  document.getElementById("importFolderInput").click();
+};
+document.getElementById("importFolderInput").onchange = async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  const firstRel = (files[0].webkitRelativePath || "").replace(/\\/g, "/");
+  const folderName = firstRel.includes("/") ? firstRel.split("/")[0] : "";
+  const added = await addFilesToImportQueue(files.map(f => ({ file: f, relPath: f.webkitRelativePath || f.name })), folderName);
+  if (added === 0) showToast("No .png or rig.cfg files found in folder");
+};
+
+// Recursive Drag & Drop (supports single PNG, multiple PNGs, AND entire folders!)
+async function collectDroppedEntries(entry, prefix = "") {
+  if (entry.isFile) {
+    return new Promise(resolve => {
+      entry.file(f => resolve([{ file: f, relPath: prefix + f.name }]), () => resolve([]));
+    });
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const out = [];
+    const readBatch = () => new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+    let entries = await readBatch();
+    while (entries.length) {
+      for (const child of entries) {
+        const sub = await collectDroppedEntries(child, prefix + entry.name + "/");
+        out.push(...sub);
+      }
+      entries = await readBatch();
+    }
+    return out;
+  }
+  return [];
+}
+
+const dropZone = document.getElementById("avDropZone");
+dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("over"); };
+dropZone.ondragleave = () => dropZone.classList.remove("over");
+dropZone.ondrop = async (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("over");
+  const items = Array.from(e.dataTransfer.items || []);
+  let collected = [];
+  let folderGuess = "";
+  for (const it of items) {
+    const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
+    if (entry) {
+      if (entry.isDirectory && !folderGuess) folderGuess = entry.name;
+      collected.push(...(await collectDroppedEntries(entry, "")));
+    } else if (it.kind === "file") {
+      const f = it.getAsFile();
+      if (f) collected.push({ file: f, relPath: f.name });
+    }
+  }
+  if (!collected.length && e.dataTransfer.files && e.dataTransfer.files.length) {
+    collected = Array.from(e.dataTransfer.files).map(f => ({ file: f, relPath: f.name }));
+  }
+  const added = await addFilesToImportQueue(collected, folderGuess);
+  if (added === 0) showToast("Drop .png or rig.cfg files (or a folder containing them)");
+};
+
+document.getElementById("reloadBtn").onclick = async () => {
+  await fetch("/api/reload", { method: "POST" });
+  thumbBust = Date.now();
+  setTimeout(() => { loadAvatars(); loadConfig(); }, 180);
+  showToast("Reloaded avatars, PNGs & rig.cfg!");
+};
+
+function renderLiveLayerOrder() {
+  const box = document.getElementById("liveOrderList");
+  if (!box) return;
+  const order = normalizeOrderArray(cfg.layer_order); // Back -> Front
+  const frontToBack = order.slice().reverse();
+  box.innerHTML = "";
+  frontToBack.forEach((key, idx) => {
+    const row = document.createElement("div");
+    row.className = "zorder-row";
+    row.style.cursor = "default";
+
+    const left = document.createElement("div");
+    left.className = "z-name";
+    const num = document.createElement("span");
+    num.className = "z-idx";
+    num.textContent = idx === 0 ? "TOP" : (idx === frontToBack.length - 1 ? "BG" : `#${idx + 1}`);
+    const lbl = document.createElement("span");
+    lbl.textContent = PART_LABELS[key] || key;
+    left.append(num, lbl);
+
+    const btns = document.createElement("div");
+    btns.className = "z-btns";
+    const moveLive = (dirFront) => {
+      const i = order.indexOf(key);
+      const j = dirFront ? (i + 1) : (i - 1);
+      if (i < 0 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      const csv = order.join(",");
+      cfg.layer_order = csv;
+      queuePatch({ layer_order: csv });
+      renderLiveLayerOrder();
+    };
+    const up = document.createElement("button");
+    up.className = "nudge"; up.textContent = "▲"; up.title = "Bring Forward";
+    up.disabled = idx === 0;
+    up.onclick = () => moveLive(true);
+    const dn = document.createElement("button");
+    dn.className = "nudge"; dn.textContent = "▼"; dn.title = "Send Back";
+    dn.disabled = idx === frontToBack.length - 1;
+    dn.onclick = () => moveLive(false);
+    btns.append(up, dn);
+
+    row.append(left, btns);
+    box.appendChild(row);
+  });
+}
+
+document.getElementById("resetOrderBtn").onclick = () => {
+  const csv = DEFAULT_LAYER_ORDER.join(",");
+  cfg.layer_order = csv;
+  queuePatch({ layer_order: csv });
+  renderLiveLayerOrder();
+};
+
+async function loadConfig() {
+  const res = await fetch("/api/config");
+  cfg = await res.json();
+  for (const [k, s] of Object.entries(sliderRegistry)) {
+    if (k.startsWith("_")) continue;
+    if (cfg[k] !== undefined) s.applyVal(cfg[k], false);
+  }
+  syncEyeMacrosFromCfg();
+  refreshToggleButtons();
+  renderSeatButtons();
+  renderTentacleColorButtons();
+  fxThumbBust = Date.now();
+  syncIndividualTentacleUI();
+  renderLiveLayerOrder();
+  setUnsavedState(false);
+  setCardCollapsed("tentCardBody", "tentCollapseBtn", !cfg.show_tentacles);
+  setCardCollapsed("seatCardBody", "seatCollapseBtn", !(cfg.seat && cfg.seat !== "none"));
+  if (cfg.device_name) document.getElementById("devLabel").textContent = "Device: " + cfg.device_name;
+}
+
+// Lightweight live telemetry poll (VU meter + RAM MB + Tracker status)
+let statusFailCount = 0;
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const res = await fetch("/api/status");
+    const st = await res.json();
+    statusFailCount = 0;
+    document.getElementById("vuFill").style.width = Math.round((st.audio_level || 0) * 100) + "%";
+    document.getElementById("ramPill").textContent = `RAM: ${(st.ram_mb || 0).toFixed(1)} MB`;
+    const tp = document.getElementById("trkPill");
+    if (tp) {
+      if (st.tracker_live) {
+        tp.textContent = `Tracker: LIVE (${Math.round(st.tracker_fps || 30)} fps)`;
+        tp.className = "pill ok";
+      } else {
+        tp.textContent = "Tracker: Auto";
+        tp.className = "pill";
+      }
+    }
+    if (st.device_name) document.getElementById("devLabel").textContent = "Device: " + st.device_name;
+  } catch {
+    statusFailCount++;
+    if (statusFailCount >= 3) {
+      const tp = document.getElementById("trkPill");
+      if (tp) { tp.textContent = "Disconnected"; tp.className = "pill warn"; }
+    }
+  }
+}, 220);
+
+// GitHub Releases Auto-Updater UI
+let updPollTimer = null;
+let updWaitingRestart = false;
+let updPreVersion = "";
+
+function renderUpdateState(u) {
+  if (!u) return;
+  const verPill = document.getElementById("updVersionPill");
+  verPill.textContent = "v" + (u.version || "1.1.0");
+  if (!updPreVersion && u.version) updPreVersion = u.version;
+  if (updWaitingRestart && u.version && u.version !== updPreVersion) {
+    updWaitingRestart = false;
+    location.reload();
+    return;
+  }
+
+  const msgEl = document.getElementById("updMsg");
+  const checkBtn = document.getElementById("updCheckBtn");
+  const instBtn = document.getElementById("updInstallBtn");
+  const relLink = document.getElementById("updReleaseLink");
+  const notesEl = document.getElementById("updNotes");
+  const progWrap = document.getElementById("updProgWrap");
+  const progFill = document.getElementById("updProgFill");
+  const topBadge = document.getElementById("updTopBadge");
+
+  const st = u.status || "idle";
+  const busy = (st === "checking" || st === "downloading" || st === "installing");
+  checkBtn.disabled = busy;
+  checkBtn.textContent = (st === "checking") ? "Checking…" : "Check for Updates";
+
+  if (st === "available") {
+    msgEl.style.color = "var(--ok)";
+    msgEl.textContent = u.message || `LiteVTuber v${u.latest_version} is available!`;
+    topBadge.style.display = "inline-flex";
+    topBadge.textContent = `Update v${u.latest_version}`;
+  } else if (st === "up_to_date") {
+    msgEl.style.color = "var(--ok)";
+    msgEl.textContent = u.message || `You are up to date (v${u.version}).`;
+    topBadge.style.display = "none";
+  } else if (st === "error") {
+    msgEl.style.color = "var(--warn)";
+    msgEl.textContent = u.message || "Update check failed.";
+    topBadge.style.display = "none";
+  } else if (st === "downloading" || st === "installing") {
+    msgEl.style.color = "var(--cyan)";
+    msgEl.textContent = u.message || (st === "installing" ? "Installing update & restarting…" : `Downloading (${u.progress_pct || 0}%)…`);
+    topBadge.style.display = "none";
+  } else {
+    msgEl.style.color = "var(--muted)";
+    msgEl.textContent = u.message || 'Click "Check for Updates" to check for a newer LiteVTuber version.';
+    topBadge.style.display = "none";
+  }
+
+  const canInstall = (st === "available" && !!u.download_url);
+  instBtn.style.display = canInstall ? "inline-flex" : "none";
+  instBtn.disabled = busy;
+  if (canInstall) instBtn.textContent = `Download & Install v${u.latest_version}`;
+
+  if (u.release_url) {
+    relLink.href = u.release_url;
+    relLink.style.display = "inline-flex";
+  } else {
+    relLink.style.display = "none";
+  }
+
+  if (u.notes && (st === "available" || st === "up_to_date" || st === "downloading" || st === "installing")) {
+    notesEl.textContent = u.notes;
+    notesEl.style.display = "block";
+  } else {
+    notesEl.style.display = "none";
+  }
+
+  if (st === "downloading" || st === "installing") {
+    progWrap.style.display = "block";
+    progFill.style.width = Math.max(4, Math.min(100, u.progress_pct || 0)) + "%";
+  } else {
+    progWrap.style.display = "none";
+  }
+
+  if (st === "installing") updWaitingRestart = true;
+  if (busy || updWaitingRestart) {
+    if (!updPollTimer) updPollTimer = setInterval(loadUpdateStatus, 450);
+  } else if (updPollTimer) {
+    clearInterval(updPollTimer);
+    updPollTimer = null;
+  }
+}
+
+async function loadUpdateStatus() {
+  try {
+    const res = await fetch("/api/update");
+    const u = await res.json();
+    renderUpdateState(u);
+  } catch {
+    if (updWaitingRestart) {
+      const msgEl = document.getElementById("updMsg");
+      if (msgEl) {
+        msgEl.style.color = "var(--cyan)";
+        msgEl.textContent = "Restarting LiteVTuber with the new version… this page will refresh automatically.";
+      }
+    }
+  }
+}
+
+document.getElementById("updCheckBtn").onclick = async () => {
+  const res = await fetch("/api/update/check", { method: "POST" });
+  renderUpdateState(await res.json());
+};
+
+document.getElementById("updInstallBtn").onclick = async () => {
+  if (!confirm("Download and install the latest LiteVTuber update?\n\nLiteVTuber will restart automatically. Your avatars and settings will be preserved.")) return;
+  const res = await fetch("/api/update/install", { method: "POST" });
+  renderUpdateState(await res.json());
+};
+
+loadAvatars();
+loadConfig();
+loadUpdateStatus();
+// Re-check once after 4s in case startup silent background check found a release
+setTimeout(loadUpdateStatus, 4200);
+</script>
+</body>
+</html>

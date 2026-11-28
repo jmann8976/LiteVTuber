@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>LiteVTuber — Face Tracker (Webcam &amp; Phone)</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon" />
+<link rel="apple-touch-icon" href="/logo.png" />
+<style>
+  :root {
+    --bg: #0f1018;
+    --card: #1a1c2a;
+    --accent: #ff4fa3;
+    --cyan: #4ee1ff;
+    --ok: #38e59a;
+    --warn: #ffb84d;
+    --text: #eef0ff;
+    --muted: #9aa0bd;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    min-height: 100vh;
+  }
+  body.dimmed { background: #000; }
+  body.dimmed .hide-when-dim { display: none !important; }
+  .card {
+    width: 100%; max-width: 480px;
+    background: var(--card); border-radius: 16px; padding: 14px 16px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  h1 {
+    margin: 0 0 8px; font-size: 1.12rem;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .hdr-right { display: inline-flex; align-items: center; gap: 6px; }
+  .badge {
+    font-size: 0.74rem; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,184,77,0.16); color: var(--warn); font-weight: 600;
+  }
+  .badge.ok { background: rgba(56,229,154,0.16); color: var(--ok); }
+  .link-btn {
+    font-size: 0.74rem; padding: 4px 10px; border-radius: 999px;
+    background: rgba(78,225,255,0.13); color: var(--cyan); font-weight: 600;
+    text-decoration: none; border: 1px solid rgba(78,225,255,0.28);
+  }
+  .link-btn:hover { background: rgba(78,225,255,0.24); }
+  .sub { margin: 0; font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
+  .video-wrap {
+    position: relative; width: 100%; aspect-ratio: 4/3;
+    background: #08090e; border-radius: 12px; overflow: hidden; margin-top: 10px;
+  }
+  video {
+    width: 100%; height: 100%; object-fit: cover;
+    transform: scaleX(-1);
+  }
+  .bg-pill {
+    position: absolute; bottom: 8px; left: 8px;
+    font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: rgba(10,12,20,0.78); color: var(--ok); border: 1px solid rgba(56,229,154,0.35);
+    display: none;
+  }
+  .bg-pill.show { display: inline-block; }
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px;
+  }
+  .stat {
+    background: rgba(255,255,255,0.04); border-radius: 10px; padding: 8px; text-align: center;
+  }
+  .stat .v { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+  .stat .l { font-size: 0.72rem; color: var(--muted); }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  button {
+    border: none; border-radius: 12px; padding: 11px 12px;
+    font-size: 0.88rem; font-weight: 600; cursor: pointer;
+    background: #2a2d42; color: var(--text);
+  }
+  button:hover { background: #343852; }
+  button.primary { background: var(--accent); color: #fff; grid-column: 1 / -1; font-size: 1rem; }
+  button.primary:hover { filter: brightness(1.07); }
+  button.primary.stop { background: #3b2335; color: #ff8dc4; outline: 2px solid var(--accent); }
+  button.active { outline: 2px solid var(--ok); }
+  #dimOverlay {
+    display: none; position: fixed; inset: 0; background: #000; color: #333;
+    flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    z-index: 999; text-align: center; padding: 24px;
+  }
+  body.dimmed #dimOverlay { display: flex; }
+  #log { font-size: 0.78rem; color: var(--muted); margin-top: 10px; word-break: break-word; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <div class="card hide-when-dim">
+    <h1>
+      <span style="display:inline-flex;align-items:center;gap:8px;"><img src="/logo.png" alt="LiteVTuber" style="width:26px;height:26px;object-fit:contain;" />LiteVTuber Tracker</span>
+      <span class="hdr-right">
+        <a class="link-btn" href="/config">Live Config</a>
+        <span id="wsBadge" class="badge">Connecting…</span>
+      </span>
+    </h1>
+    <p class="sub">
+      Works with your <b>PC webcam</b> (keeps tracking even when you switch browser tabs!) or an <b>Android phone</b> over USB.
+    </p>
+
+    <div class="video-wrap">
+      <video id="video" playsinline autoplay muted></video>
+      <div id="bgPill" class="bg-pill">Background-Tab Tracking Ready</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="v" id="fpsVal">0</div><div class="l">Track FPS</div></div>
+      <div class="stat"><div class="v" id="latVal">-- ms</div><div class="l">Latency</div></div>
+      <div class="stat"><div class="v" id="poseVal">0° / 0°</div><div class="l">Yaw / Pitch</div></div>
+    </div>
+
+    <div class="btns">
+      <button id="startBtn" class="primary">Start Face Tracking</button>
+      <button id="recenterBtn">Recenter Neutral</button>
+      <button id="fpsModeBtn">Cap: 30 FPS (Cool)</button>
+      <button id="popoutBtn" title="Open tracker in a tiny standalone window">Pop Out Window</button>
+      <button id="dimBtn">OLED Dim Mode</button>
+      <button id="camBtn" style="grid-column: 1 / -1;">Switch / Flip Camera</button>
+    </div>
+    <div id="log">Ready. Click "Start Face Tracking" to allow camera access.</div>
+  </div>
+
+  <div id="dimOverlay">
+    <div style="font-size:1.1rem; color:#444;">OLED Power-Saver Active</div>
+    <div id="dimStatus" style="font-size:0.85rem; color:#333;">Tracking…</div>
+    <button id="undimBtn" style="background:#141414; color:#666; border:1px solid #222; margin-top:16px;">
+      Tap to Wake Screen
+    </button>
+  </div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const video = document.getElementById("video");
+const wsBadge = document.getElementById("wsBadge");
+const fpsVal = document.getElementById("fpsVal");
+const latVal = document.getElementById("latVal");
+const poseVal = document.getElementById("poseVal");
+const logEl = document.getElementById("log");
+const startBtn = document.getElementById("startBtn");
+const recenterBtn = document.getElementById("recenterBtn");
+const fpsModeBtn = document.getElementById("fpsModeBtn");
+const popoutBtn = document.getElementById("popoutBtn");
+const dimBtn = document.getElementById("dimBtn");
+const undimBtn = document.getElementById("undimBtn");
+const camBtn = document.getElementById("camBtn");
+const dimStatus = document.getElementById("dimStatus");
+const bgPill = document.getElementById("bgPill");
+
+let ws = null;
+let landmarker = null;
+let running = false;
+let busyFrame = false;
+let facingMode = "user";
+let targetFps = 30;
+let lastSend = 0;
+let lastDetectTs = 0;
+let lastVideoTime = -1;
+let staleVideoCount = 0;
+let frames = 0;
+let fpsTimer = performance.now();
+let rttMs = 0;
+
+// Background-tab tracking infrastructure (Web Worker ticker + silent WebAudio keep-alive + ImageCapture fallback)
+let bgWorker = null;
+let keepAliveCtx = null;
+let wakeLock = null;
+let imageCapture = null;
+let rafId = 0;
+
+// Neutral pose & resting open-eye calibration offsets
+let baseYaw = 0, basePitch = 0, baseRoll = 0;
+let baseBlinkL = 0, baseBlinkR = 0;
+let curYaw = 0, curPitch = 0, curRoll = 0;
+let curRawBlinkL = 0, curRawBlinkR = 0;
+let winkSinceL = 0, winkSinceR = 0;
+let needRecenter = true;
+
+function setLog(msg) { logEl.textContent = msg; }
+
+function createBgWorker() {
+  if (bgWorker) return bgWorker;
+  const code = `
+    let tid = null;
+    self.onmessage = (e) => {
+      if (e.data && e.data.cmd === "start") {
+        if (tid) clearInterval(tid);
+        const ms = Math.max(16, e.data.ms || 33);
+        tid = setInterval(() => self.postMessage(1), ms);
+      } else if (e.data && e.data.cmd === "stop") {
+        if (tid) { clearInterval(tid); tid = null; }
+      }
+    };
+  `;
+  const blob = new Blob([code], { type: "application/javascript" });
+  bgWorker = new Worker(URL.createObjectURL(blob));
+  bgWorker.onmessage = () => {
+    if (running && document.hidden) processFrame();
+  };
+  return bgWorker;
+}
+
+function startSilentKeepAlive() {
+  if (keepAliveCtx) {
+    if (keepAliveCtx.state === "suspended") keepAliveCtx.resume().catch(() => {});
+    return;
+  }
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    keepAliveCtx = new AudioCtx();
+    // Inaudible ultra-low-level signal (-100 dB) prevents Chromium from throttling/freezing hidden tabs
+    const osc = keepAliveCtx.createOscillator();
+    const gain = keepAliveCtx.createGain();
+    osc.frequency.value = 1;
+    gain.gain.value = 0.00001;
+    osc.connect(gain);
+    gain.connect(keepAliveCtx.destination);
+    osc.start();
+  } catch {}
+}
+
+function stopSilentKeepAlive() {
+  if (!keepAliveCtx) return;
+  try { keepAliveCtx.close(); } catch {}
+  keepAliveCtx = null;
+}
+
+function syncScheduler() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (!running) {
+    if (bgWorker) bgWorker.postMessage({ cmd: "stop" });
+    return;
+  }
+  const intervalMs = Math.max(16, Math.round(1000 / targetFps));
+  if (document.hidden) {
+    createBgWorker().postMessage({ cmd: "start", ms: intervalMs });
+  } else {
+    if (bgWorker) bgWorker.postMessage({ cmd: "stop" });
+    rafId = requestAnimationFrame(rafLoop);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (running) syncScheduler();
+});
+
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onopen = () => {
+    wsBadge.textContent = "Connected";
+    wsBadge.className = "badge ok";
+    try { ws.send(JSON.stringify({ ping: 1, ts: Math.round(performance.now()) })); } catch {}
+  };
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.ack) {
+        const rtt = Math.max(1, Math.round(performance.now() - msg.ack));
+        rttMs = rttMs ? Math.round(rttMs * 0.7 + rtt * 0.3) : rtt;
+        latVal.textContent = `${Math.round(rttMs / 2)} ms`;
+      }
+      if (msg.recenter) {
+        needRecenter = true;
+        setLog("Recentered neutral pose & open-eye baseline from Live Config!");
+      }
+    } catch {}
+  };
+  ws.onclose = () => {
+    wsBadge.textContent = "Reconnecting…";
+    wsBadge.className = "badge";
+    setTimeout(connectWS, 1200);
+  };
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
+connectWS();
+
+setInterval(() => {
+  if (ws && ws.readyState === WebSocket.OPEN && !running) {
+    try { ws.send(JSON.stringify({ ping: 1, ts: Math.round(performance.now()) })); } catch {}
+  }
+}, 2500);
+
+async function initModel() {
+  if (landmarker) return;
+  setLog("Loading MediaPipe Face Landmarker…");
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+  );
+  const modelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  try {
+    landmarker = await FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "GPU" },
+      runningMode: "VIDEO",
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true
+    });
+  } catch {
+    setLog("GPU delegate unavailable, falling back to CPU…");
+    landmarker = await FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: "CPU" },
+      runningMode: "VIDEO",
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true
+    });
+  }
+}
+
+async function startCamera() {
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+  }
+  imageCapture = null;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: {
+      facingMode,
+      width: { ideal: 480 },
+      height: { ideal: 360 },
+      frameRate: { ideal: 30, max: 60 }
+    },
+    audio: false
+  });
+  video.srcObject = stream;
+  await video.play();
+  const track = stream.getVideoTracks()[0];
+  if (track && "ImageCapture" in window) {
+    try { imageCapture = new ImageCapture(track); } catch { imageCapture = null; }
+  }
+}
+
+function stopTracking() {
+  running = false;
+  syncScheduler();
+  stopSilentKeepAlive();
+  if (wakeLock) { try { wakeLock.release(); } catch {} wakeLock = null; }
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+  imageCapture = null;
+  bgPill.classList.remove("show");
+  startBtn.textContent = "Start Face Tracking";
+  startBtn.classList.remove("active", "stop");
+  fpsVal.textContent = "0";
+  setLog("Tracking stopped. Camera released.");
+}
+
+function extractEuler(m) {
+  // Auto-detect row-major vs column-major from the translation components
+  const isRowMajor = (Math.abs(m[3]) + Math.abs(m[7]) + Math.abs(m[11])) >
+                     (Math.abs(m[12]) + Math.abs(m[13]) + Math.abs(m[14]));
+  const r00 = m[0];
+  const r02 = isRowMajor ? m[2] : m[8];
+  const r10 = isRowMajor ? m[4] : m[1];
+  const r11 = m[5];
+  const r12 = isRowMajor ? m[6] : m[9];
+  const r22 = m[10];
+  const zLen = Math.hypot(r02, r12, r22) || 1;
+  // Positive pitch = looking UP, positive yaw = turning right in raw camera space
+  const pitch = Math.asin(Math.max(-1, Math.min(1, r12 / zLen)));
+  const yaw   = Math.atan2(r02, r22);
+  const roll  = Math.atan2(r10, r11);
+  return { yaw, pitch, roll };
+}
+
+function handleDetectionResult(res, now) {
+  if (!res || !res.faceBlendshapes || res.faceBlendshapes.length === 0) return;
+
+  const bs = {};
+  for (const c of res.faceBlendshapes[0].categories) {
+    bs[c.categoryName] = c.score;
+  }
+
+  let yaw = 0, pitch = 0, roll = 0;
+  if (res.facialTransformationMatrixes && res.facialTransformationMatrixes.length > 0 && res.facialTransformationMatrixes[0].data && res.facialTransformationMatrixes[0].data.length >= 16) {
+    const e = extractEuler(res.facialTransformationMatrixes[0].data);
+    yaw = e.yaw; pitch = e.pitch; roll = e.roll;
+  } else if (res.faceLandmarks && res.faceLandmarks.length > 0 && res.faceLandmarks[0].length > 454) {
+    // Geometric landmark fallback if transformation matrix isn't returned
+    const lm = res.faceLandmarks[0];
+    const nose = lm[1], lCheek = lm[234], rCheek = lm[454], topH = lm[10], chin = lm[152];
+    const midX = (lCheek.x + rCheek.x) * 0.5;
+    const faceW = Math.max(0.05, Math.hypot(rCheek.x - lCheek.x, rCheek.y - lCheek.y));
+    const midY = (topH.y + chin.y) * 0.5;
+    const faceH = Math.max(0.05, Math.hypot(chin.x - topH.x, chin.y - topH.y));
+    yaw   = ((nose.x - midX) / faceW) * 1.4;
+    pitch = -((nose.y - midY) / faceH) * 1.4;
+    roll  = Math.atan2(rCheek.y - lCheek.y, rCheek.x - lCheek.x);
+  }
+
+  const rawBL = bs.eyeBlinkRight || 0;
+  const rawBR = bs.eyeBlinkLeft  || 0;
+  curYaw = yaw; curPitch = pitch; curRoll = roll;
+  curRawBlinkL = rawBL; curRawBlinkR = rawBR;
+  if (needRecenter) {
+    baseYaw = yaw; basePitch = pitch; baseRoll = roll;
+    baseBlinkL = Math.min(0.45, rawBL);
+    baseBlinkR = Math.min(0.45, rawBR);
+    needRecenter = false;
+  }
+
+  const ny = Math.max(-1, Math.min(1, -(yaw - baseYaw) / 0.42));
+  const np = Math.max(-1, Math.min(1,  (pitch - basePitch) / 0.36));
+  const nr = Math.max(-1, Math.min(1, -(roll - baseRoll) / 0.50));
+
+  const bl = +Math.max(0, Math.min(1, (rawBL - baseBlinkL) / Math.max(0.25, 1.0 - baseBlinkL))).toFixed(3);
+  const br = +Math.max(0, Math.min(1, (rawBR - baseBlinkR) / Math.max(0.25, 1.0 - baseBlinkR))).toFixed(3);
+  const gx = +(((bs.eyeLookOutLeft || 0) - (bs.eyeLookInLeft || 0)) * 1.2).toFixed(3);
+  const gy = +(((bs.eyeLookUpLeft || 0) - (bs.eyeLookDownLeft || 0)) * 1.2).toFixed(3);
+  const bw = +Math.min(1, (bs.browInnerUp || 0) * 0.7 + ((bs.browOuterUpLeft || 0) + (bs.browOuterUpRight || 0)) * 0.4).toFixed(3);
+  const jw = +(bs.jawOpen || 0).toFixed(3);
+  const sm = +(((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) * 0.5).toFixed(3);
+
+  const payload = JSON.stringify({
+    y: +ny.toFixed(3), p: +np.toFixed(3), r: +nr.toFixed(3),
+    bl, br, gx, gy, bw, jw, sm,
+    ts: Math.round(now)
+  });
+
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(payload);
+  }
+
+  const rawWinkL = bl >= 0.36 && br < 0.50 && (bl - br) >= 0.18;
+  const rawWinkR = br >= 0.36 && bl < 0.50 && (br - bl) >= 0.18;
+  if (rawWinkL) { winkSinceL = winkSinceL || now; winkSinceR = 0; }
+  else if (rawWinkR) { winkSinceR = winkSinceR || now; winkSinceL = 0; }
+  else { winkSinceL = 0; winkSinceR = 0; }
+
+  frames++;
+  if (now - fpsTimer >= 250) {
+    const fps = Math.round((frames * 1000) / (now - fpsTimer));
+    if (!document.hidden) {
+      fpsVal.textContent = fps;
+      let eyeTag = `${Math.round(ny * 30)}° / ${Math.round(np * 25)}°`;
+      if (winkSinceL && (now - winkSinceL) >= 220) eyeTag = "WINK L";
+      else if (winkSinceR && (now - winkSinceR) >= 220) eyeTag = "WINK R";
+      poseVal.textContent = eyeTag;
+      dimStatus.textContent = `Tracking @ ${fps} fps • ~${Math.round(rttMs / 2)} ms`;
+    }
+    frames = 0;
+    fpsTimer = now;
+  }
+}
+
+async function processFrame() {
+  if (!running || busyFrame) return;
+  const now = performance.now();
+  const minInterval = 1000 / targetFps;
+  if (now - lastSend < minInterval) return;
+  if (!landmarker) return;
+
+  busyFrame = true;
+  lastSend = now;
+  const ts = Math.max(lastDetectTs + 1, Math.round(now));
+  lastDetectTs = ts;
+
+  try {
+    let usedBitmap = false;
+    // When this tab is hidden, Chromium may pause decoding <video> frames;
+    // detect stalled video.currentTime and pull live frames directly via ImageCapture!
+    if (document.hidden && imageCapture) {
+      if (video.currentTime === lastVideoTime) staleVideoCount++;
+      else { staleVideoCount = 0; lastVideoTime = video.currentTime; }
+
+      if (staleVideoCount >= 2 || video.readyState < 2) {
+        try {
+          const bmp = await imageCapture.grabFrame();
+          try {
+            const res = landmarker.detectForVideo(bmp, ts);
+            handleDetectionResult(res, performance.now());
+            usedBitmap = true;
+          } finally {
+            bmp.close();
+          }
+        } catch {}
+      }
+    } else {
+      staleVideoCount = 0;
+      lastVideoTime = video.currentTime;
+    }
+
+    if (!usedBitmap && video.readyState >= 2) {
+      const res = landmarker.detectForVideo(video, ts);
+      handleDetectionResult(res, performance.now());
+    }
+  } catch {} finally {
+    busyFrame = false;
+  }
+}
+
+function rafLoop() {
+  if (!running || document.hidden) { rafId = 0; return; }
+  rafId = requestAnimationFrame(rafLoop);
+  processFrame();
+}
+
+startBtn.onclick = async () => {
+  if (running) {
+    stopTracking();
+    return;
+  }
+  try {
+    startBtn.disabled = true;
+    startBtn.textContent = "Starting…";
+    startSilentKeepAlive();
+    await startCamera();
+    await initModel();
+    running = true;
+    needRecenter = true;
+    lastVideoTime = -1;
+    staleVideoCount = 0;
+    startBtn.disabled = false;
+    startBtn.textContent = "Stop Face Tracking";
+    startBtn.classList.add("stop");
+    bgPill.classList.add("show");
+    setLog("Tracking live! You can switch browser tabs freely — tracking continues in the background.");
+    if ("wakeLock" in navigator) {
+      try { wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+    }
+    syncScheduler();
+  } catch (err) {
+    stopSilentKeepAlive();
+    startBtn.disabled = false;
+    startBtn.textContent = "Start Face Tracking";
+    startBtn.classList.remove("stop");
+    setLog("Camera error: " + err.message + " (Allow camera permission for http://localhost:8765 — or connect Android USB if using a phone.)");
+  }
+};
+
+recenterBtn.onclick = () => {
+  baseYaw = curYaw; basePitch = curPitch; baseRoll = curRoll;
+  baseBlinkL = Math.min(0.45, curRawBlinkL);
+  baseBlinkR = Math.min(0.45, curRawBlinkR);
+  setLog("Recentered neutral pose & open-eye baseline!");
+};
+
+fpsModeBtn.onclick = () => {
+  targetFps = targetFps === 30 ? 60 : 30;
+  fpsModeBtn.textContent = targetFps === 30 ? "Cap: 30 FPS (Cool)" : "Cap: 60 FPS (Smooth)";
+  if (running) syncScheduler();
+};
+
+popoutBtn.onclick = () => {
+  window.open(location.href, "LiteVTuberTracker", "width=460,height=640,menubar=no,toolbar=no,location=no,status=no");
+};
+
+dimBtn.onclick = () => document.body.classList.add("dimmed");
+undimBtn.onclick = () => document.body.classList.remove("dimmed");
+
+camBtn.onclick = async () => {
+  facingMode = facingMode === "user" ? "environment" : "user";
+  if (running) {
+    try { await startCamera(); setLog("Switched camera."); }
+    catch (err) { setLog("Could not switch camera: " + err.message); }
+  }
+};
+</script>
+</body>
+</html>

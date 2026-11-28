@@ -1,0 +1,20 @@
+# Compiled binaries & build artifacts
+LiteVTuber.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+verify_*
+*.zip
+
+# Bundled third-party Android Platform Tools (kept locally for release.bat)
+adb.exe
+AdbWinApi.dll
+AdbWinUsbApi.dll
+
+# Local user runtime config & private avatars (only starter avatar 'creatures-digital-parts' is tracked)
+assets/app.cfg
+assets/avatars/*
+!assets/avatars/creatures-digital-parts/
