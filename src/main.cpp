@@ -41,6 +41,7 @@ using std::max;
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <malloc.h>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -198,7 +199,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.17";
+static constexpr const char* APP_VERSION = "1.2.18";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -2735,6 +2736,7 @@ struct AvatarTexture {
     GLuint id = 0;
     int width = 534;
     int height = 577;
+    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
 };
 
 struct SpritePack {
@@ -2767,7 +2769,7 @@ struct SpritePack {
 
 static SpritePack g_sprites;
 
-static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex) {
+static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex, bool trimTransparent = false) {
     std::string full = resolvePath(path);
     int wlen = MultiByteToWideChar(CP_UTF8, 0, full.c_str(), -1, nullptr, 0);
     std::wstring wpath(wlen, L'\0');
@@ -2783,11 +2785,38 @@ static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex) {
     if (bmp.LockBits(&rect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) != Gdiplus::Ok)
         return false;
 
-    std::vector<uint8_t> rgba((size_t)w * h * 4);
-    for (int y = 0; y < h; ++y) {
-        const uint8_t* src = (const uint8_t*)bd.Scan0 + y * bd.Stride;
-        uint8_t* dst = &rgba[(size_t)y * w * 4];
-        for (int x = 0; x < w; ++x) {
+    int minX = 0, minY = 0, maxX = w - 1, maxY = h - 1;
+    if (trimTransparent && w > 8 && h > 8) {
+        minX = w; minY = h; maxX = -1; maxY = -1;
+        for (int y = 0; y < h; ++y) {
+            const uint8_t* src = (const uint8_t*)bd.Scan0 + y * bd.Stride;
+            for (int x = 0; x < w; ++x) {
+                if (src[x * 4 + 3] >= 4) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            minX = 0; minY = 0; maxX = 0; maxY = 0;
+        } else {
+            // Keep a 2px transparent pad inside the full canvas so GL_LINEAR edges stay cleanly feathered
+            minX = std::max(0, minX - 2);
+            minY = std::max(0, minY - 2);
+            maxX = std::min(w - 1, maxX + 2);
+            maxY = std::min(h - 1, maxY + 2);
+        }
+    }
+
+    int cw = maxX - minX + 1;
+    int ch = maxY - minY + 1;
+    std::vector<uint8_t> rgba((size_t)cw * ch * 4);
+    for (int y = 0; y < ch; ++y) {
+        const uint8_t* src = (const uint8_t*)bd.Scan0 + (minY + y) * bd.Stride + minX * 4;
+        uint8_t* dst = &rgba[(size_t)y * cw * 4];
+        for (int x = 0; x < cw; ++x) {
             // GDI+ ARGB in little-endian memory is B, G, R, A -> upload as Premultiplied RGBA
             // Zero ultra-faint alpha noise (<4) so empty PNG margins never leave faint box halos
             uint8_t a = src[x * 4 + 3];
@@ -2802,14 +2831,19 @@ static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex) {
 
     if (tex.id == 0) glGenTextures(1, &tex.id);
     glBindTexture(GL_TEXTURE_2D, tex.id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, cw, ch, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
 
     tex.width = w;
     tex.height = h;
+    tex.u0 = (float)minX / (float)std::max(1, w);
+    tex.v0 = (float)minY / (float)std::max(1, h);
+    tex.u1 = (float)(maxX + 1) / (float)std::max(1, w);
+    tex.v1 = (float)(maxY + 1) / (float)std::max(1, h);
     return true;
 }
 
@@ -2824,26 +2858,26 @@ static void loadSeatTextures(SpritePack& sp, const std::string& seatName) {
     std::error_code ec;
     std::string dirRel = "assets/seats/" + clean;
     if (fs::exists(resolvePath(dirRel), ec) && fs::is_directory(resolvePath(dirRel), ec)) {
-        if (!loadAvatarTexture(dirRel + "/bg.png", sp.chairBg))
-            loadAvatarTexture(dirRel + "/chair_bg.png", sp.chairBg);
-        if (!loadAvatarTexture(dirRel + "/front.png", sp.chairSeat))
-            loadAvatarTexture(dirRel + "/chair_seat.png", sp.chairSeat);
-        if (!loadAvatarTexture(dirRel + "/arm.png", sp.chairArm))
-            loadAvatarTexture(dirRel + "/chair_arm.png", sp.chairArm);
+        if (!loadAvatarTexture(dirRel + "/bg.png", sp.chairBg, true))
+            loadAvatarTexture(dirRel + "/chair_bg.png", sp.chairBg, true);
+        if (!loadAvatarTexture(dirRel + "/front.png", sp.chairSeat, true))
+            loadAvatarTexture(dirRel + "/chair_seat.png", sp.chairSeat, true);
+        if (!loadAvatarTexture(dirRel + "/arm.png", sp.chairArm, true))
+            loadAvatarTexture(dirRel + "/chair_arm.png", sp.chairArm, true);
         return;
     }
     std::string singleRel = "assets/seats/" + clean + ".png";
     if (fs::exists(resolvePath(singleRel), ec)) {
-        loadAvatarTexture(singleRel, sp.chairBg);
+        loadAvatarTexture(singleRel, sp.chairBg, true);
         return;
     }
     // Fallback to legacy assets/sprites/chair_*.png
-    loadAvatarTexture("assets/sprites/chair_bg.png", sp.chairBg);
-    loadAvatarTexture("assets/sprites/chair_seat.png", sp.chairSeat);
-    loadAvatarTexture("assets/sprites/chair_arm.png", sp.chairArm);
+    loadAvatarTexture("assets/sprites/chair_bg.png", sp.chairBg, true);
+    loadAvatarTexture("assets/sprites/chair_seat.png", sp.chairSeat, true);
+    loadAvatarTexture("assets/sprites/chair_arm.png", sp.chairArm, true);
 }
 
-static void loadTentacleTextures(SpritePack& sp, const std::string& packName) {
+static void loadTentacleTextures(SpritePack& sp, const std::string& packName, bool uploadGpu = true) {
     auto del = [](AvatarTexture& t) { if (t.id) { glDeleteTextures(1, &t.id); t.id = 0; } };
     for (int i = 0; i < 5; ++i) del(sp.tentacle[i]);
 
@@ -2856,7 +2890,8 @@ static void loadTentacleTextures(SpritePack& sp, const std::string& packName) {
     std::string loadedName[5];
 
     auto tryLoadTex = [&](const std::string& rel, int idx) -> bool {
-        if (loadAvatarTexture(rel, sp.tentacle[idx])) {
+        if (!fs::exists(resolvePath(rel), ec)) return false;
+        if (!uploadGpu || loadAvatarTexture(rel, sp.tentacle[idx])) {
             loadedRel[idx] = rel;
             loadedName[idx] = fs::path(rel).filename().string();
             return true;
@@ -2910,7 +2945,7 @@ static void loadTentacleTextures(SpritePack& sp, const std::string& packName) {
             anyFx |= tryLoadTex("assets/sprites/tentacle_" + std::to_string(i) + ".png", i);
         }
     }
-    sp.hasTentacles = anyFx;
+    sp.hasTentacles = anyFx && uploadGpu;
 
     // Build exact per-slot mapping & thumbnail metadata:
     //  - Built-in tentacles keep classic {0, 0(flip), 4, 1, 3} arrangement.
@@ -2922,22 +2957,22 @@ static void loadTentacleTextures(SpritePack& sp, const std::string& packName) {
             const bool mapFlip[5] = {false, true, false, false, true};
             for (int s = 0; s < 5; ++s) {
                 int ti = mapIdx[s];
-                if (sp.tentacle[ti].id != 0) {
+                if (!loadedRel[ti].empty()) {
                     nextSlots[s] = {true, ti, mapFlip[s], loadedRel[ti], loadedName[ti]};
                 }
             }
         } else {
             int count = 0;
-            for (int i = 0; i < 5; ++i) if (sp.tentacle[i].id != 0) count++;
+            for (int i = 0; i < 5; ++i) if (!loadedRel[i].empty()) count++;
             if (count == 1) {
                 int onlyIdx = 0;
-                for (int i = 0; i < 5; ++i) if (sp.tentacle[i].id != 0) { onlyIdx = i; break; }
+                for (int i = 0; i < 5; ++i) if (!loadedRel[i].empty()) { onlyIdx = i; break; }
                 nextSlots[0] = {true, onlyIdx, false, loadedRel[onlyIdx], loadedName[onlyIdx]};
                 nextSlots[1] = {true, onlyIdx, true,  loadedRel[onlyIdx], loadedName[onlyIdx] + " (Mirrored)"};
             } else {
                 int s = 0;
                 for (int i = 0; i < 5 && s < 5; ++i) {
-                    if (sp.tentacle[i].id != 0) {
+                    if (!loadedRel[i].empty()) {
                         nextSlots[s] = {true, i, false, loadedRel[i], loadedName[i]};
                         s++;
                     }
@@ -2973,17 +3008,18 @@ static void loadSpritePack(SpritePack& sp) {
     loadSeatTextures(sp, curSeat);
 
     std::string spPrefix = getAvatarDirRel(curAv) + "/sprites/";
-    loadAvatarTexture(spPrefix + "back_hair.png", sp.backHair);
-    loadAvatarTexture(spPrefix + "neck_filler.png", sp.neckFiller);
-    bool okBody = loadAvatarTexture(spPrefix + "body_layer.png", sp.bodyLayer);
-    bool okHead = loadAvatarTexture(spPrefix + "head_layer.png", sp.headLayer);
-    loadAvatarTexture(spPrefix + "arm_l.png", sp.armL);
-    loadAvatarTexture(spPrefix + "props_overlay.png", sp.propsOverlay);
+    // Auto-trim empty transparent canvas margins on all full-canvas layers (pixel-identical via tex.u0..v1, cuts RAM dramatically!)
+    loadAvatarTexture(spPrefix + "neck_filler.png", sp.neckFiller, true);
+    bool okBody = loadAvatarTexture(spPrefix + "body_layer.png", sp.bodyLayer, true);
+    bool okHead = loadAvatarTexture(spPrefix + "head_layer.png", sp.headLayer, true);
+    loadAvatarTexture(spPrefix + "back_hair.png", sp.backHair, okBody);
+    loadAvatarTexture(spPrefix + "arm_l.png", sp.armL, true);
+    loadAvatarTexture(spPrefix + "props_overlay.png", sp.propsOverlay, true);
     sp.hasRigidLayers = okBody || okHead;
-    loadAvatarTexture(spPrefix + "eyebrows.png", sp.eyebrows);
-    loadAvatarTexture(spPrefix + "glasses.png", sp.glasses);
-    loadAvatarTexture(spPrefix + "bangs.png", sp.bangs);
-    loadAvatarTexture(spPrefix + "blush.png", sp.blush);
+    loadAvatarTexture(spPrefix + "eyebrows.png", sp.eyebrows, true);
+    loadAvatarTexture(spPrefix + "glasses.png", sp.glasses, true);
+    loadAvatarTexture(spPrefix + "bangs.png", sp.bangs, true);
+    loadAvatarTexture(spPrefix + "blush.png", sp.blush, false);
 
     const char* eyeNames[4] = {"open", "happy", "smug", "closed"};
     bool anyEye = false;
@@ -3012,7 +3048,10 @@ static void loadSpritePack(SpritePack& sp) {
     sp.hasMouthSprites = anyMouth;
     sp.hasSprites = anyEye || anyMouth;
 
-    loadTentacleTextures(sp, curTentColor);
+    float curTentScale = 0.0f;
+    { std::lock_guard<std::mutex> lk(g_rigMtx); curTentScale = g_rig.tentacleScale; }
+    bool wantFxGpu = g_showTentacles.load() && (curTentScale > 0.01f);
+    loadTentacleTextures(sp, curTentColor, wantFxGpu);
 }
 
 // ============================================================================
@@ -3947,20 +3986,26 @@ static void drawHeadLayer25D(const AvatarTexture& tex, const ViewportRect& vp,
                              const RigidRigPose& p, const RigConfig& r,
                              float zExtra = 0.0f, float alpha = 1.0f) {
     if (tex.id == 0 || alpha <= 0.01f) return;
+    if (tex.u1 <= tex.u0 || tex.v1 <= tex.v0) return;
     const int GX = 32, GY = 32;
+    float duSpan = tex.u1 - tex.u0;
+    float dvSpan = tex.v1 - tex.v0;
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, tex.id);
     glColor4f(alpha, alpha, alpha, alpha);
     for (int iy = 0; iy < GY; ++iy) {
-        float v0 = (float)iy / (float)GY;
-        float v1 = (float)(iy + 1) / (float)GY;
+        float t0 = (float)iy / (float)GY;
+        float t1 = (float)(iy + 1) / (float)GY;
+        float v0 = tex.v0 + t0 * dvSpan;
+        float v1 = tex.v0 + t1 * dvSpan;
         glBegin(GL_TRIANGLE_STRIP);
         for (int ix = 0; ix <= GX; ++ix) {
-            float u = (float)ix / (float)GX;
+            float s = (float)ix / (float)GX;
+            float u = tex.u0 + s * duSpan;
             Vec2 q0 = headUvToScreen(u, v0, p, r, vp, zExtra);
             Vec2 q1 = headUvToScreen(u, v1, p, r, vp, zExtra);
-            glTexCoord2f(u, v0); glVertex2f(q0.x, q0.y);
-            glTexCoord2f(u, v1); glVertex2f(q1.x, q1.y);
+            glTexCoord2f(s, t0); glVertex2f(q0.x, q0.y);
+            glTexCoord2f(s, t1); glVertex2f(q1.x, q1.y);
         }
         glEnd();
     }
@@ -3971,16 +4016,21 @@ static void drawFullLayerRigid(const AvatarTexture& tex, const ViewportRect& vp,
                                float pivotX, float pivotY, float dstPivotX, float dstPivotY,
                                float angleRad, float scaleX, float scaleY, float alpha = 1.0f) {
     if (tex.id == 0 || alpha <= 0.01f) return;
+    if (tex.u1 <= tex.u0 || tex.v1 <= tex.v0) return;
     float cs = std::cos(angleRad), sn = std::sin(angleRad);
     auto xform = [&](float sx, float sy) -> Vec2 {
         float lx = (sx - pivotX) * scaleX;
         float ly = (sy - pivotY) * scaleY;
         return {dstPivotX + lx * cs - ly * sn, dstPivotY + lx * sn + ly * cs};
     };
-    Vec2 p0 = xform(vp.x0,        vp.y0);
-    Vec2 p1 = xform(vp.x0 + vp.w, vp.y0);
-    Vec2 p2 = xform(vp.x0 + vp.w, vp.y0 + vp.h);
-    Vec2 p3 = xform(vp.x0,        vp.y0 + vp.h);
+    float rx0 = vp.x0 + tex.u0 * vp.w;
+    float ry0 = vp.y0 + tex.v0 * vp.h;
+    float rx1 = vp.x0 + tex.u1 * vp.w;
+    float ry1 = vp.y0 + tex.v1 * vp.h;
+    Vec2 p0 = xform(rx0, ry0);
+    Vec2 p1 = xform(rx1, ry0);
+    Vec2 p2 = xform(rx1, ry1);
+    Vec2 p3 = xform(rx0, ry1);
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, tex.id);
     glColor4f(alpha, alpha, alpha, alpha);
@@ -5010,8 +5060,22 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
     initHudFont(hdc);
 
     AvatarTexture avatar;
-    loadAvatarTexture(g_rig.avatarPath, avatar);
-    loadSpritePack(g_sprites);
+    auto reloadAvatarAssets = [&]() {
+        loadSpritePack(g_sprites);
+        if (!g_sprites.hasRigidLayers) {
+            std::string avPath;
+            { std::lock_guard<std::mutex> lk(g_rigMtx); avPath = g_rig.avatarPath; }
+            loadAvatarTexture(avPath, avatar, true);
+        } else {
+            // Modular avatars don't draw avatar.png — skip uploading it to save ~6-12 MB RAM!
+            if (avatar.id) { glDeleteTextures(1, &avatar.id); avatar.id = 0; }
+            const AvatarTexture& ref = (g_sprites.bodyLayer.id != 0) ? g_sprites.bodyLayer : g_sprites.headLayer;
+            avatar.width = ref.width;
+            avatar.height = ref.height;
+        }
+        _heapmin();
+    };
+    reloadAvatarAssets();
 
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
@@ -5057,10 +5121,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
 
         if (g_needReload.exchange(false)) {
             loadRigConfig(getActiveRigCfgRel());
-            std::string avPath;
-            { std::lock_guard<std::mutex> lk(g_rigMtx); avPath = g_rig.avatarPath; }
-            loadAvatarTexture(avPath, avatar);
-            loadSpritePack(g_sprites);
+            reloadAvatarAssets();
             g_needSeatReload.store(false);
             g_needTentacleReload.store(false);
         } else {
@@ -5068,11 +5129,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
                 std::string curSeat;
                 { std::lock_guard<std::mutex> lk(g_rigMtx); curSeat = g_rig.seat; }
                 loadSeatTextures(g_sprites, curSeat);
+                _heapmin();
             }
             if (g_needTentacleReload.exchange(false)) {
                 std::string curTentColor;
-                { std::lock_guard<std::mutex> lk(g_rigMtx); curTentColor = g_rig.tentacleColor; }
-                loadTentacleTextures(g_sprites, curTentColor);
+                float curTentScale = 0.0f;
+                { std::lock_guard<std::mutex> lk(g_rigMtx); curTentColor = g_rig.tentacleColor; curTentScale = g_rig.tentacleScale; }
+                loadTentacleTextures(g_sprites, curTentColor, g_showTentacles.load() && curTentScale > 0.01f);
+                _heapmin();
             }
         }
 
@@ -5086,6 +5150,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
         { std::lock_guard<std::mutex> lk(g_trackMtx); trkSnap = g_track; }
         RigConfig rigSnap;
         { std::lock_guard<std::mutex> lk(g_rigMtx); rigSnap = g_rig; }
+
+        // Lazily load/unload Back FX GPU textures when toggled ON/OFF to keep RAM minimal when unused
+        bool wantFxNow = g_showTentacles.load() && (rigSnap.tentacleScale > 0.01f);
+        if (wantFxNow != g_sprites.hasTentacles) {
+            bool anySlotActive = false;
+            { std::lock_guard<std::mutex> lk(g_rigMtx); for (int s = 0; s < 5; ++s) anySlotActive |= g_fxSlots[s].active; }
+            if (wantFxNow ? anySlotActive : g_sprites.hasTentacles) {
+                loadTentacleTextures(g_sprites, rigSnap.tentacleColor, wantFxNow);
+                _heapmin();
+            }
+        }
 
         updateAnim(anim, dt, audSnap, trkSnap, rigSnap, tNow);
 
@@ -5113,7 +5188,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR lpCmdLine, int nCmdShow) 
         // Guarantees overlapping semi-transparent sprites NEVER punch alpha holes through opaque layers on transparent OBS!
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
-        if (avatar.id != 0) {
+        if (avatar.id != 0 || g_sprites.hasRigidLayers) {
             drawAvatarScene(avatar, anim, rigSnap, winW, winH);
         }
 

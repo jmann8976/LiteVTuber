@@ -93,7 +93,7 @@ if ($qsFound) {
 <style>body{font-family:system-ui,Segoe UI,sans-serif;background:#0e1018;color:#eef1ff;max-width:740px;margin:36px auto;padding:0 20px;line-height:1.6}h1,h2{color:#4ee1ff}code{background:#1f2335;padding:2px 6px;border-radius:6px}a{color:#ff4fa3}</style>
 </head><body>
 <h1>LiteVTuber v$Version</h1>
-<p>Ultra-lightweight native Windows VTuber desktop app (~74 MB RAM @ 60 FPS).</p>
+<p>Lightweight native Windows VTuber desktop app (~60–110 MB RAM standalone / ~100–145 MB with OBS Game Capture @ 60 FPS).</p>
 <h2>Quick Start</h2>
 <ol>
 <li>Double-click <b>LiteVTuber.exe</b>. Left-drag anywhere on the avatar canvas to move the window; right-click for the full menu.</li>

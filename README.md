@@ -2,10 +2,10 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/creaturesdigital)
 
-Ultra-low-RAM native Windows VTuber desktop app (~70–95 MB RAM @ 60 FPS) with zero external runtime dependencies, built in native C++17 / Win32 / OpenGL / WASAPI / WebSockets / WinHTTP.
+Lightweight native Windows VTuber desktop app (~60–110 MB RAM standalone / ~100–145 MB with OBS Game Capture @ 60 FPS, depending on avatar resolution & GPU driver) with zero external runtime dependencies, built in native C++17 / Win32 / OpenGL / WASAPI / WebSockets / WinHTTP.
 
 ## Features
-- **Universal Avatar Engine:** Supports single-PNG PNGTubers and full modular multi-layer avatars (`body`, `head`, `back_hair`, `bangs`, `neck_filler`, `eyebrows`, `glasses`, `blush`, `props_overlay`, split/paired eyes, and 8 mouth expressions) with configurable front-to-back layer order.
+- **Universal Avatar Engine:** Supports single-PNG PNGTubers and full modular multi-layer avatars (`body`, `head`, `back_hair`, `bangs`, `neck_filler`, `eyebrows`, `glasses`, `blush`, `props_overlay`, split/paired eyes, and 11 mouth expressions including `Eh`, `Ee`, and `F/V` visemes) with automatic transparent-margin trimming and configurable front-to-back layer order.
 - **Visual Layer Alignment Studio:** Drag & drop PNGs or folders directly into Live Config (`http://localhost:8765/config`), auto-map filenames, zoom/align layers interactively, preview expressions live, and switch/rename/duplicate avatars in one click.
 - **Browser & Phone Face Tracking:** Built-in MediaPipe Face Landmarker works directly on your **PC webcam (keeps tracking even when you switch browser tabs!)** or an **Android phone over USB**.
 - **Voice Lip-Sync, Moods & Animated Back FX:** Native WASAPI Microphone & Desktop Stream Loopback audio with Voice-Focus bandpass filter, optional head-to-body motion linking, 5 mood presets, customizable **Animated Back FX** (wings, tails, ribbons, flames, neon tentacles, or any 1–5 custom PNGs in `assets/fx/`), and customizable seats/props.
