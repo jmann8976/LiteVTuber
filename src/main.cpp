@@ -199,7 +199,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.18";
+static constexpr const char* APP_VERSION = "1.2.19";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -852,6 +852,7 @@ static void audioThreadProc() {
 
     float env = 0.0f;
     float prevEnv = 0.0f;
+    float speechPeak = 1.0f;
     float vowelSmooth = 0.5f;
     float fricSmooth = 0.0f;
     float burstSmooth = 0.0f;
@@ -1014,19 +1015,25 @@ static void audioThreadProc() {
             float rms = (totalSamples > 0) ? (float)std::sqrt(sumSq / (double)totalSamples) : 0.0f;
             float gain = g_audioGain.load();
             float floor = g_noiseFloor.load();
-            // Soft-knee noise gate so quiet room hum never chatters the mouth open,
-            // followed by natural linear mid-speech dynamics and soft peak compression.
+            // Soft-knee noise gate + adaptive speech-peak normalization so even hot mic gains
+            // preserve crisp syllable dips instead of pegging the mouth permanently wide open!
             float above = std::max(0.0f, rms - floor);
-            float gateRamp = smoothstep(0.0f, std::max(0.004f, floor * 0.55f), above);
+            float gateRamp = smoothstep(0.0f, std::max(0.003f, floor * 0.55f), above);
             float norm = above * gain * 3.4f * gateRamp;
-            // Smooth soft-clip (tanh-like) so normal speech sits naturally in Eh/Ah/Oh/Ee and loud peaks hit Wide
-            float target = clampf(norm / (1.0f + norm * 0.42f), 0.0f, 1.0f);
+            if (norm > 0.14f) {
+                speechPeak += (norm - speechPeak) * ((norm > speechPeak) ? 0.14f : 0.005f);
+            } else {
+                speechPeak += (1.0f - speechPeak) * 0.003f;
+            }
+            speechPeak = std::max(1.0f, speechPeak);
+            float dynNorm = norm / std::max(1.0f, 0.40f + speechPeak * 0.70f);
+            float target = clampf(dynNorm / (1.0f + dynNorm * 0.32f), 0.0f, 1.0f);
 
-            // Snappy syllable attack (~22 ms), smooth natural release (~85 ms) at ~125 Hz loop
-            float alpha = (target > env) ? 0.34f : 0.11f;
-            if (!gotAudio) alpha = 0.09f;
+            // Crisp syllable attack (~14 ms) & clean inter-syllable release (~34 ms) at ~125 Hz loop
+            float alpha = (target > env) ? 0.45f : 0.22f;
+            if (!gotAudio) alpha = 0.18f;
             env += (target - env) * alpha;
-            if (env < 0.004f && target < 0.004f) env = 0.0f;
+            if (env < 0.005f && target < 0.005f) env = 0.0f;
 
             float delta = std::max(0.0f, env - prevEnv);
             prevEnv = env;
@@ -1034,24 +1041,24 @@ static void audioThreadProc() {
 
             // Voiced vowel balance (Oh/Ah/Ee) + Fricative consonant detector (F/V)
             float fricTarget = 0.0f;
-            if (totalSamples > 0 && rms > floor * 1.45f && env > 0.08f) {
+            if (totalSamples > 0 && rms > std::max(0.002f, floor * 1.45f) && env > 0.07f) {
                 float lowRms  = (float)std::sqrt(lowSq / (double)totalSamples);
                 float highRms = (float)std::sqrt(highSq / (double)totalSamples);
                 float fricRms = (float)std::sqrt(fricSq / (double)totalSamples);
                 float fricRatio = fricRms / (lowRms + fricRms + 1e-5f);
                 // Fricatives ("f"/"v"/"th"/"s") have strong >2400 Hz airflow relative to low-mid voiced tone
-                fricTarget = clampf((fricRatio - 0.50f) * 2.6f, 0.0f, 1.0f);
+                fricTarget = clampf((fricRatio - 0.46f) * 2.6f, 0.0f, 1.0f);
 
-                if (rms > floor * 1.8f && env > 0.14f) {
+                if (rms > std::max(0.003f, floor * 1.8f) && env > 0.12f) {
                     float ratio = highRms / (lowRms + highRms + 1e-5f);
                     // Ignore pure unvoiced sibilants so they don't spike vowel width
-                    if (ratio < 0.84f && fricTarget < 0.72f) {
+                    if (ratio < 0.85f && fricTarget < 0.74f) {
                         float vw = clampf((ratio - 0.24f) * 2.0f, 0.0f, 1.0f);
-                        vowelSmooth += (vw - vowelSmooth) * 0.16f;
+                        vowelSmooth += (vw - vowelSmooth) * 0.22f;
                     }
                 }
             }
-            float fricAlpha = (fricTarget > fricSmooth) ? 0.28f : 0.18f;
+            float fricAlpha = (fricTarget > fricSmooth) ? 0.34f : 0.22f;
             fricSmooth += (fricTarget - fricSmooth) * fricAlpha;
 
             {
@@ -2737,6 +2744,7 @@ struct AvatarTexture {
     int width = 534;
     int height = 577;
     float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+    float visTopFrac = 0.0f;
 };
 
 struct SpritePack {
@@ -2812,6 +2820,7 @@ static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex, bool 
 
     int cw = maxX - minX + 1;
     int ch = maxY - minY + 1;
+    int visMinY = h;
     std::vector<uint8_t> rgba((size_t)cw * ch * 4);
     for (int y = 0; y < ch; ++y) {
         const uint8_t* src = (const uint8_t*)bd.Scan0 + (minY + y) * bd.Stride + minX * 4;
@@ -2820,6 +2829,7 @@ static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex, bool 
             // GDI+ ARGB in little-endian memory is B, G, R, A -> upload as Premultiplied RGBA
             // Zero ultra-faint alpha noise (<4) so empty PNG margins never leave faint box halos
             uint8_t a = src[x * 4 + 3];
+            if (a >= 10 && (minY + y) < visMinY) visMinY = minY + y;
             if (a < 4) a = 0;
             dst[x * 4 + 0] = (uint8_t)((src[x * 4 + 2] * (uint32_t)a + 127) / 255);
             dst[x * 4 + 1] = (uint8_t)((src[x * 4 + 1] * (uint32_t)a + 127) / 255);
@@ -2844,6 +2854,7 @@ static bool loadAvatarTexture(const std::string& path, AvatarTexture& tex, bool 
     tex.v0 = (float)minY / (float)std::max(1, h);
     tex.u1 = (float)(maxX + 1) / (float)std::max(1, w);
     tex.v1 = (float)(maxY + 1) / (float)std::max(1, h);
+    tex.visTopFrac = (visMinY < h) ? ((float)visMinY / (float)std::max(1, h)) : 0.0f;
     return true;
 }
 
@@ -3356,14 +3367,14 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
         targetMouth = std::max(targetMouth, g_manualPulse);
         g_manualPulse = std::max(0.0f, g_manualPulse - dt * 2.5f);
     }
-    a.mouthOpen += (targetMouth - a.mouthOpen) * std::min(1.0f, dt * (targetMouth > a.mouthOpen ? 24.0f : 16.0f));
-    a.mouthWidth += (aud.vowelWidth - a.mouthWidth) * std::min(1.0f, dt * 10.0f);
+    a.mouthOpen += (targetMouth - a.mouthOpen) * std::min(1.0f, dt * (targetMouth > a.mouthOpen ? 32.0f : 24.0f));
+    a.mouthWidth += (aud.vowelWidth - a.mouthWidth) * std::min(1.0f, dt * 18.0f);
 
     // Hysteresis + min-hold multi-viseme lip-sync state machine:
     // Speech transitions cleanly across:
     //   Closed (0) -> [F/V (10) on fricatives] / [Half-Open Eh (8)] -> Oh (3) / Ah (2) / Ee (9) -> Fangs (6, Chaos only)!
     a.mouthHoldTimer = std::max(0.0f, a.mouthHoldTimer - dt);
-    a.mouthBlend = std::min(1.0f, a.mouthBlend + dt / 0.045f);
+    a.mouthBlend = std::min(1.0f, a.mouthBlend + dt / 0.038f);
     float mo = a.mouthOpen;
     float mw = a.mouthWidth;
     float fr = aud.fricative;
@@ -3372,8 +3383,8 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
     bool hasEe = (g_sprites.mouth[9].id != 0);
     bool hasFv = (g_sprites.mouth[10].id != 0);
     auto pickOpenVowel = [&]() -> int {
-        if (mw < 0.36f) return 3;          // Rounded Oh / Oo
-        if (hasEe && mw > 0.64f) return 9; // Bright stretched Ee (teeth visible)
+        if (mw < 0.38f) return 3;          // Rounded Oh / Oo
+        if (hasEe && mw > 0.56f) return 9; // Bright stretched Ee (teeth visible)
         return 2;                          // Central open Ah
     };
     int curM = a.mouthState;
@@ -3384,51 +3395,57 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
     if (curM == 6 && !allowFangs) curM = 2;
     int nextM = curM;
 
-    bool wantFv = hasFv && (fr >= 0.64f) && (mo >= 0.09f) && (mo <= 0.56f);
+    bool wantFv = hasFv && (fr >= 0.56f) && (mo >= 0.08f) && (mo <= 0.62f);
     if (curM == 0) {
         // Snap open immediately when speech begins (zero sluggishness!)
-        if (allowFangs && mo >= 0.72f) nextM = 6;
+        if (allowFangs && mo >= 0.74f) nextM = 6;
         else if (wantFv) nextM = 10;
-        else if (hasEh && mo >= 0.095f && mo < 0.34f) nextM = 8;
-        else if (mo >= 0.10f) nextM = pickOpenVowel();
-    } else if (mo < 0.055f) {
-        // Close cleanly once audio drops below release threshold
+        else if (hasEe && mo >= 0.24f && mw > 0.60f) nextM = 9;
+        else if (hasEh && mo >= 0.085f && mo < 0.44f) nextM = 8;
+        else if (mo >= 0.095f) nextM = pickOpenVowel();
+    } else if (mo < 0.075f) {
+        // Close crisply on brief silences / word boundaries so syllables articulate cleanly!
         nextM = 0;
     } else if (a.mouthHoldTimer <= 0.0f) {
         if (curM == 10) { // F/V consonant -> release quickly into vowel or Eh once voiced tone rises
-            if (allowFangs && mo >= 0.72f) nextM = 6;
-            else if (fr < 0.44f || mo > 0.60f) {
-                if (hasEh && mo < 0.32f) nextM = 8;
+            if (allowFangs && mo >= 0.74f) nextM = 6;
+            else if (fr < 0.40f || mo > 0.64f) {
+                if (hasEe && mo >= 0.24f && mw > 0.58f) nextM = 9;
+                else if (hasEh && mo < 0.42f) nextM = 8;
                 else nextM = pickOpenVowel();
             }
-        } else if (curM == 8) { // Half-Open / Eh
-            if (allowFangs && mo >= 0.74f) nextM = 6;
-            else if (wantFv && fr >= 0.68f) nextM = 10;
-            else if (mo >= 0.35f) nextM = pickOpenVowel();
-        } else if (curM == 2 || curM == 3 || curM == 9) { // Full vowels: Ah / Oh / Ee
+        } else if (curM == 8) { // Half-Open / Eh (natural conversational base)
             if (allowFangs && mo >= 0.76f) nextM = 6;
-            else if (wantFv && fr >= 0.70f && mo < 0.46f) nextM = 10;
-            else if (hasEh && mo < 0.25f) nextM = 8;
+            else if (wantFv && fr >= 0.60f) nextM = 10;
+            else if (hasEe && mo >= 0.26f && mw > 0.60f) nextM = 9;
+            else if (mo >= 0.34f && mw < 0.34f) nextM = 3;
+            else if (mo >= 0.44f) nextM = pickOpenVowel();
+        } else if (curM == 2 || curM == 3 || curM == 9) { // Full vowels: Ah / Oh / Ee
+            if (allowFangs && mo >= 0.78f) nextM = 6;
+            else if (wantFv && fr >= 0.62f && mo < 0.52f) nextM = 10;
+            else if (hasEh && curM != 9 && mo < 0.34f) nextM = 8;
+            else if (hasEh && curM == 9 && mo < 0.20f) nextM = 8;
             else if (curM == 2) {
-                if (mw < 0.33f) nextM = 3;
-                else if (hasEe && mw > 0.68f) nextM = 9;
+                if (mw < 0.35f) nextM = 3;
+                else if (hasEe && mw > 0.60f) nextM = 9;
             } else if (curM == 3) {
-                if (hasEe && mw > 0.68f) nextM = 9;
-                else if (mw > 0.46f) nextM = 2;
+                if (hasEe && mw > 0.60f) nextM = 9;
+                else if (mw > 0.45f) nextM = 2;
             } else if (curM == 9) {
-                if (mw < 0.33f) nextM = 3;
-                else if (mw < 0.56f) nextM = 2;
+                if (mw < 0.35f) nextM = 3;
+                else if (mw < 0.50f && mo >= 0.42f) nextM = 2;
+                else if (hasEh && mw < 0.50f) nextM = 8;
             }
         } else if (curM == 6) { // Fangs (Chaos only)
-            if (hasEh && mo < 0.25f) nextM = 8;
-            else if (mo < 0.62f) nextM = pickOpenVowel();
+            if (hasEh && mo < 0.34f) nextM = 8;
+            else if (mo < 0.64f) nextM = pickOpenVowel();
         }
     }
     if (nextM != a.mouthState) {
         a.prevMouthState = a.mouthState;
         a.mouthState = nextM;
         a.mouthBlend = 0.0f;
-        a.mouthHoldTimer = (nextM == 0) ? 0.035f : ((nextM == 10) ? 0.045f : 0.055f);
+        a.mouthHoldTimer = (nextM == 0) ? 0.030f : 0.042f;
     }
 
     // Secondary bounce spring (triggered by speech onset + high energy + Spacebar)
@@ -4204,32 +4221,33 @@ static void drawSpriteMouthRigid(const AnimState& a, const RigConfig& r, const V
         int want = isTesting ? std::min(10, stateCode) : ((stateCode == 0) ? resolveIdleState() : stateCode);
         if (isTesting && want == 7 && g_sprites.mouth[7].id == 0) want = 0;
 
-        // Smooth continuous jaw-open height scaling for talking states (anchored to upper lip!)
+        // Smooth continuous jaw-open height scaling for talking states (strictly anchored to upper lip!)
         bool isTalkingShape = (!isTesting && (want == 2 || want == 3 || want == 6 || want == 8 || want == 9 || want == 10));
         if (isTalkingShape && !exactCutout) {
             if (want == 10) {
                 // F/V: keep teeth-on-lower-lip contact crisp with subtle airflow motion
-                float t = clampf((open - 0.08f) / 0.48f, 0.0f, 1.0f);
-                sY = 0.88f + 0.16f * t;
-                sX = 0.96f + 0.06f * t;
+                float t = clampf((open - 0.08f) / 0.50f, 0.0f, 1.0f);
+                sY = 0.92f + 0.10f * t;
+                sX = 0.97f + 0.05f * t;
             } else if (want == 9) {
-                // Ee: subtle horizontal smile-stretch & controlled jaw height so teeth stay crisp
-                float t = clampf((open - 0.18f) / 0.72f, 0.0f, 1.0f);
-                sY = 0.78f + 0.26f * t;
-                sX = 0.95f + 0.09f * t;
+                // Ee: subtle smile-stretch & controlled height so teeth stay crisp
+                float t = clampf((open - 0.20f) / 0.65f, 0.0f, 1.0f);
+                sY = 0.88f + 0.16f * t;
+                sX = 0.96f + 0.07f * t;
             } else if (want == 8) {
-                float t = clampf((open - 0.08f) / 0.30f, 0.0f, 1.0f);
-                sY = 0.72f + 0.34f * t;
-                sX = 0.94f + 0.08f * t;
-            } else if (hasEh) {
-                float t = clampf((open - 0.24f) / 0.70f, 0.0f, 1.0f);
-                sY = 0.74f + 0.32f * t;
+                float t = clampf((open - 0.08f) / 0.36f, 0.0f, 1.0f);
+                sY = 0.80f + 0.28f * t;
                 sX = 0.95f + 0.07f * t;
+            } else if (hasEh) {
+                // Tall open vowels (Ah / Oh / Wide): open cleanly downward from 66% -> 100% of drawn height
+                float t = clampf((open - 0.36f) / 0.60f, 0.0f, 1.0f);
+                sY = 0.66f + 0.34f * t;
+                sX = 0.95f + 0.06f * t;
             } else {
-                // Without a dedicated half-open PNG, scale height smoothly from 44% -> 106% so quiet syllables look half-open!
+                // Without a dedicated half-open PNG, scale height smoothly from 46% -> 102% so quiet syllables look half-open!
                 float t = clampf((open - 0.08f) / 0.76f, 0.0f, 1.0f);
-                sY = 0.44f + 0.62f * t;
-                sX = 0.90f + 0.12f * t;
+                sY = 0.46f + 0.56f * t;
+                sX = 0.90f + 0.11f * t;
             }
         }
 
@@ -4237,17 +4255,31 @@ static void drawSpriteMouthRigid(const AnimState& a, const RigConfig& r, const V
         if (resolved < 0) return;
         const AvatarTexture& tex = g_sprites.mouth[resolved];
 
-        // Preserve true artist proportions when mouth sprites share canvas width but differ in height (e.g. Ah 277x77 vs Oh 278x110)
+        // Preserve true artist proportions across mixed-height mouth PNGs (e.g. 277x52 Closed/Eh/Ee/FV vs 271x136 Ah/Oh)
+        // AND lock every mouth's visible upper lip to mouth_closed's upper lip so tall open mouths drop cleanly downward!
         float spriteBaseH = baseH;
+        bool mixedHeight = false;
         if (refTex && refTex->width > 0 && refTex->height > 0 &&
-            std::abs(tex.width - refTex->width) <= std::max(16, refTex->width / 8)) {
-            spriteBaseH = baseH * clampf((float)tex.height / (float)refTex->height, 0.65f, 1.65f);
+            std::abs(tex.width - refTex->width) <= std::max(24, refTex->width / 6)) {
+            if (std::abs(tex.height - refTex->height) > 2) {
+                spriteBaseH = baseH * clampf((float)tex.height / (float)refTex->height, 0.45f, 3.50f);
+                mixedHeight = true;
+            }
         }
         float aspect = (float)tex.width / (float)std::max(1, tex.height);
         float w = spriteBaseH * aspect * sX * yawScaleX;
         float h = spriteBaseH * sY;
-        // Anchor upper lip slightly so jaw opens downward naturally instead of expanding upward into the nose
-        float yShift = (isTalkingShape && !exactCutout) ? ((sY - 1.0f) * spriteBaseH * 0.34f) : 0.0f;
+
+        float yShift = 0.0f;
+        if (mixedHeight && refTex) {
+            // Exact upper-lip lock relative to mouth_closed (works in both Live & Test mode!)
+            float refLipY = (-0.5f + refTex->visTopFrac) * baseH;
+            float curLipY = (-0.5f + tex.visTopFrac) * h;
+            yShift = refLipY - curLipY;
+        } else if (isTalkingShape && !exactCutout) {
+            // Same-height canvas: anchor visible upper lip while jaw scales vertically
+            yShift = (-0.5f + tex.visTopFrac) * (spriteBaseH - h);
+        }
         drawTexturedQuadRot(tex, center.x - yShift * sn, center.y + yShift * cs, w, h, faceRad, alpha);
     };
 
