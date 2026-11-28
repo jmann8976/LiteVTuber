@@ -509,10 +509,13 @@
         <div class="seg" id="mouthBtns">
           <button data-v="-1">Auto</button>
           <button data-v="0">Closed</button>
-          <button data-v="7">Smile</button>
-          <button data-v="1">Small</button>
+          <button data-v="8">Half / Eh</button>
           <button data-v="2">Ah</button>
           <button data-v="3">Oh</button>
+          <button data-v="9">Ee</button>
+          <button data-v="10">F/V</button>
+          <button data-v="7">Smile</button>
+          <button data-v="1">Small</button>
           <button data-v="4">Cat :3</button>
           <button data-v="5">Blep :P</button>
           <button data-v="6">Fangs :D</button>
@@ -1661,9 +1664,12 @@ const LAYER_ROLES = [
   { id: "eye_smug_l",       label: "Left Eye Smug (eye_smug_l.png)",     target: "sprites/eye_smug_l.png",   group: "eye_l" },
   { id: "eye_smug_r",       label: "Right Eye Smug (eye_smug_r.png)",    target: "sprites/eye_smug_r.png",   group: "eye_r" },
   { id: "mouth_closed",     label: "Mouth Closed (mouth_closed.png)",    target: "sprites/mouth_closed.png", group: "mouth" },
+  { id: "mouth_eh",         label: "Mouth Half-Open / Eh (mouth_eh.png)",target: "sprites/mouth_eh.png",     group: "mouth" },
   { id: "mouth_ah",         label: "Mouth Talking / Ah (mouth_ah.png)",  target: "sprites/mouth_ah.png",     group: "mouth" },
-  { id: "mouth_small",      label: "Mouth Small (mouth_small.png)",      target: "sprites/mouth_small.png",  group: "mouth" },
   { id: "mouth_oh",         label: "Mouth Oh (mouth_oh.png)",            target: "sprites/mouth_oh.png",     group: "mouth" },
+  { id: "mouth_ee",         label: "Mouth Ee / Teeth (mouth_ee.png)",    target: "sprites/mouth_ee.png",     group: "mouth" },
+  { id: "mouth_fv",         label: "Mouth F/V Lip-Bite (mouth_fv.png)",  target: "sprites/mouth_fv.png",     group: "mouth" },
+  { id: "mouth_small",      label: "Mouth Small (mouth_small.png)",      target: "sprites/mouth_small.png",  group: "mouth" },
   { id: "mouth_wide",       label: "Mouth Wide / Grin (mouth_wide.png)", target: "sprites/mouth_wide.png",   group: "mouth" },
   { id: "mouth_smile",      label: "Mouth Smile (mouth_smile.png)",      target: "sprites/mouth_smile.png",  group: "mouth" },
   { id: "mouth_cat",        label: "Mouth Cat :3 (mouth_cat.png)",       target: "sprites/mouth_cat.png",    group: "mouth" },
@@ -1711,13 +1717,20 @@ const EYE_VARIANT_META = [
 ];
 const MOUTH_VARIANT_META = [
   { id: "closed", label: "Closed" },
+  { id: "eh",     label: "Half / Eh" },
   { id: "ah",     label: "Talk / Ah" },
-  { id: "small",  label: "Small" },
   { id: "oh",     label: "Oh" },
+  { id: "ee",     label: "Ee" },
+  { id: "fv",     label: "F/V" },
+  { id: "small",  label: "Small" },
   { id: "wide",   label: "Wide :D" },
   { id: "smile",  label: "Smile" },
   { id: "cat",    label: "Cat :3" },
   { id: "blep",   label: "Blep :P" }
+];
+const ALL_MOUTH_ROLES = [
+  "mouth_closed", "mouth_eh", "mouth_ah", "mouth_oh", "mouth_ee", "mouth_fv",
+  "mouth_small", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"
 ];
 
 function parseRigCfgText(txt) {
@@ -1757,7 +1770,9 @@ function guessLayerRole(fileName, w = 0, h = 0) {
     "eye_closed_l.png": "eye_closed_l", "eye_closed_r.png": "eye_closed_r",
     "eye_happy_l.png": "eye_happy_l", "eye_happy_r.png": "eye_happy_r",
     "eye_smug_l.png": "eye_smug_l", "eye_smug_r.png": "eye_smug_r",
-    "mouth_closed.png": "mouth_closed", "mouth_ah.png": "mouth_ah", "mouth_small.png": "mouth_small",
+    "mouth_closed.png": "mouth_closed", "mouth_eh.png": "mouth_eh", "mouth_half.png": "mouth_eh",
+    "mouth_ee.png": "mouth_ee", "mouth_fv.png": "mouth_fv", "mouth_f.png": "mouth_fv", "mouth_v.png": "mouth_fv",
+    "mouth_ah.png": "mouth_ah", "mouth_small.png": "mouth_small",
     "mouth_oh.png": "mouth_oh", "mouth_wide.png": "mouth_wide", "mouth_smile.png": "mouth_smile",
     "mouth_cat.png": "mouth_cat", "mouth_blep.png": "mouth_blep"
   };
@@ -1787,6 +1802,9 @@ function guessLayerRole(fileName, w = 0, h = 0) {
     return `eyes_${state}_pair`;
   }
   if (stem.includes("mouth") || stem.includes("lip")) {
+    if (stem.includes("fv") || stem.includes("f_v") || stem.includes("f-v") || stem.includes("lipbite") || stem.includes("fric") || /(^|[_-])(f|v)($|[_-])/.test(stem)) return "mouth_fv";
+    if (/(^|[_-])(ee|iy)($|[_-])/.test(stem) || stem.includes("stretch") || stem.includes("cheese") || (stem.includes("teeth") && !stem.includes("fang"))) return "mouth_ee";
+    if (stem.includes("half") || stem.includes("mid") || stem.includes("parted") || /(^|[_-])(eh|ih)($|[_-])/.test(stem)) return "mouth_eh";
     if (stem.includes("talk") || stem.includes("open") || stem.includes("speak") || stem.includes("ah")) return "mouth_ah";
     if (stem.includes("smile") || stem.includes("grin")) return "mouth_smile";
     if (stem.includes("small") || stem.includes("slight")) return "mouth_small";
@@ -1924,7 +1942,7 @@ function renderVariantPickers() {
 function getPartAspect(partKey) {
   let item = null;
   if (partKey === "eyes") item = getItemByRoles(["eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"]);
-  else if (partKey === "mouth") item = getItemByRoles(["mouth_ah", "mouth_closed", "mouth_wide", "mouth_smile", "mouth_small", "mouth_oh"]);
+  else if (partKey === "mouth") item = getItemByRoles(["mouth_ah", "mouth_closed", "mouth_eh", "mouth_ee", "mouth_fv", "mouth_wide", "mouth_smile", "mouth_small", "mouth_oh"]);
   else item = queuedImportFiles.find(it => it.role === partKey && it.img);
   if (!item || !item.bounds) return 1.0;
   return item.bounds.h / Math.max(1, item.bounds.w);
@@ -2007,8 +2025,8 @@ function initStageFromPreAligned() {
     }
     // Preserve exact mouth geometry from rig.cfg
     if (rig.mouth_x && rig.mouth_y && rig.mouth_h) {
-      const mUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"]);
-      const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_wide"]);
+      const mUnion = getUnionBoundsForRoles(ALL_MOUTH_ROLES);
+      const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_eh", "mouth_ee", "mouth_fv", "mouth_smile", "mouth_small", "mouth_wide"]);
       const aspect = mUnion ? (mUnion.w / Math.max(1, mUnion.h)) : (mItem ? (mItem.w / Math.max(1, mItem.h)) : 2.5);
       const mh = Number(rig.mouth_h);
       const mw = mh * (STAGE_H / STAGE_W) * aspect;
@@ -2180,8 +2198,8 @@ function syncLiveRigToPreview(patch) {
   }
 
   if (patch.mouth_x !== undefined || patch.mouth_y !== undefined || patch.mouth_h !== undefined) {
-    const mUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"]);
-    const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_wide"]);
+    const mUnion = getUnionBoundsForRoles(ALL_MOUTH_ROLES);
+    const mItem = getItemByRoles(["mouth_closed", "mouth_ah", "mouth_eh", "mouth_ee", "mouth_fv", "mouth_smile", "mouth_small", "mouth_wide"]);
     const aspect = mUnion ? (mUnion.w / Math.max(1, mUnion.h)) : (mItem ? (mItem.w / Math.max(1, mItem.h)) : 2.5);
     const mh = Number(mapperLoadedRig.mouth_h || 0.024);
     const mw = mh * (STAGE_H / STAGE_W) * aspect;
@@ -2202,7 +2220,7 @@ function syncLiveRigToPreview(patch) {
     if (mapped) { previewEyeState = mapped; renderVariantPickers(); }
   }
   if (patch.test_mouth !== undefined) {
-    const mouthMap = { 0: "closed", 1: "small", 2: "ah", 3: "oh", 4: "cat", 5: "blep", 6: "wide", 7: "smile" };
+    const mouthMap = { 0: "closed", 1: "small", 2: "ah", 3: "oh", 4: "cat", 5: "blep", 6: "wide", 7: "smile", 8: "eh", 9: "ee", 10: "fv" };
     const mapped = mouthMap[patch.test_mouth];
     if (mapped) { previewMouthState = mapped; renderVariantPickers(); }
   }
@@ -2231,10 +2249,10 @@ function renderStageToCanvas(ctx, cw, ch, eyeState, mouthState, showSelection) {
   const eyePairItem = getItemByRoles([`eyes_${eSt}_pair`, "eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"]);
   const eyeLItem    = getItemByRoles([`eye_${eSt}_l`, "eye_open_l", "eye_closed_l", "eye_happy_l", "eye_smug_l"]);
   const eyeRItem    = getItemByRoles([`eye_${eSt}_r`, "eye_open_r", "eye_closed_r", "eye_happy_r", "eye_smug_r"]);
-  const mouthItem   = getItemByRoles([`mouth_${mSt}`, "mouth_closed", "mouth_ah", "mouth_smile", "mouth_small", "mouth_oh", "mouth_wide", "mouth_cat", "mouth_blep"]);
+  const mouthItem   = getItemByRoles([`mouth_${mSt}`, ...ALL_MOUTH_ROLES]);
 
   const eyeUnion = getUnionBoundsForRoles(["eyes_open_pair", "eyes_closed_pair", "eyes_happy_pair", "eyes_smug_pair"], eyePairItem);
-  const mouthUnion = getUnionBoundsForRoles(["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"], mouthItem);
+  const mouthUnion = getUnionBoundsForRoles(ALL_MOUTH_ROLES, mouthItem);
 
   // Live Head Placement & Scale transform (matches C++ computeRigidPose 1:1 during preview!)
   const pivX = Number(rig.head_pivot_x ?? 0.50) * cw;
@@ -2790,7 +2808,7 @@ async function runQueuedImport() {
   }
 
   // 4. Mouth sprites (per-dimension union crop box so mixed resolutions NEVER crop blank corners!)
-  const MOUTH_ROLES = ["mouth_closed", "mouth_ah", "mouth_small", "mouth_oh", "mouth_wide", "mouth_smile", "mouth_cat", "mouth_blep"];
+  const MOUTH_ROLES = ALL_MOUTH_ROLES;
   const mouthItems = activeItems.filter(it => it.role.startsWith("mouth_") && it.img);
   let computedMouth = null;
   if (mouthItems.length) {
