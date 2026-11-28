@@ -197,7 +197,7 @@ static AudioState g_audio;
 static std::mutex g_trackMtx;
 static TrackerState g_track;
 
-static constexpr const char* APP_VERSION = "1.2.12";
+static constexpr const char* APP_VERSION = "1.2.13";
 
 struct UpdateState {
     std::string repo = "jmann8976/LiteVTuber"; // Default GitHub repo (overridable in assets/app.cfg)
@@ -1003,25 +1003,34 @@ static void audioThreadProc() {
             float rms = (totalSamples > 0) ? (float)std::sqrt(sumSq / (double)totalSamples) : 0.0f;
             float gain = g_audioGain.load();
             float floor = g_noiseFloor.load();
-            float target = clampf((rms - floor) * gain * 3.8f, 0.0f, 1.0f);
-            // Soft compression curve so normal speech looks expressive without clipping
-            target = std::pow(target, 0.78f);
+            // Soft-knee noise gate so quiet room hum never chatters the mouth open,
+            // followed by natural linear mid-speech dynamics and soft peak compression.
+            float above = std::max(0.0f, rms - floor);
+            float gateRamp = smoothstep(0.0f, std::max(0.004f, floor * 0.55f), above);
+            float norm = above * gain * 3.4f * gateRamp;
+            // Smooth soft-clip (tanh-like) so normal speech sits naturally in Small/Ah/Oh and loud peaks hit Wide
+            float target = clampf(norm / (1.0f + norm * 0.42f), 0.0f, 1.0f);
 
-            // Fast attack, lively release
-            float alpha = (target > env) ? 0.55f : 0.18f;
-            if (!gotAudio) alpha = 0.14f;
+            // Snappy syllable attack (~22 ms), smooth natural release (~85 ms) at ~125 Hz loop
+            float alpha = (target > env) ? 0.34f : 0.11f;
+            if (!gotAudio) alpha = 0.09f;
             env += (target - env) * alpha;
+            if (env < 0.004f && target < 0.004f) env = 0.0f;
 
             float delta = std::max(0.0f, env - prevEnv);
             prevEnv = env;
-            burstSmooth = clampf(burstSmooth * 0.85f + delta * 3.2f, 0.0f, 1.0f);
+            burstSmooth = clampf(burstSmooth * 0.86f + delta * 2.6f, 0.0f, 1.0f);
 
-            if (totalSamples > 0 && rms > floor * 1.2f) {
+            // Voiced vowel balance (low-mid O/U vs high-mid A/E): update only during clear voiced speech
+            if (totalSamples > 0 && rms > floor * 1.8f && env > 0.14f) {
                 float lowRms = (float)std::sqrt(lowSq / (double)totalSamples);
                 float highRms = (float)std::sqrt(highSq / (double)totalSamples);
                 float ratio = highRms / (lowRms + highRms + 1e-5f);
-                float vw = clampf((ratio - 0.25f) * 2.1f, 0.0f, 1.0f);
-                vowelSmooth += (vw - vowelSmooth) * 0.35f;
+                // Ignore pure unvoiced sibilants ("s"/"f"/"sh") so they don't spike vowel width
+                if (ratio < 0.84f) {
+                    float vw = clampf((ratio - 0.24f) * 2.0f, 0.0f, 1.0f);
+                    vowelSmooth += (vw - vowelSmooth) * 0.14f;
+                }
             }
 
             {
@@ -2998,6 +3007,20 @@ struct AnimState {
     float blinkTimer = -1.0f;
     bool doubleBlink = false;
 
+    // Natural non-tracking pose-hold & conversational gesture state
+    float autoGoalYaw = 0.0f, autoGoalPitch = 0.0f, autoGoalRoll = 0.0f;
+    float autoCurYaw = 0.0f, autoCurPitch = 0.0f, autoCurRoll = 0.0f;
+    float autoGoalGazeX = 0.0f, autoGoalGazeY = 0.0f;
+    float autoCurGazeX = 0.0f, autoCurGazeY = 0.0f;
+    float autoNextPoseAt = 2.2f;
+    float autoTalkTiltDir = 1.0f;
+    float autoTalkAccent = 0.0f;
+    bool  autoWasTalking = false;
+
+    // Debounced audio lip-sync state machine (prevents rapid sprite chatter!)
+    int   mouthState = 0;         // 0=closed, 1=small, 2=ah, 3=oh, 6=wide
+    float mouthHoldTimer = 0.0f;
+
     // Smooth tracker crossfade & held-wink state
     float trackBlend = 0.0f;
     float winkHoldL = 0.0f;
@@ -3091,12 +3114,64 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
     float targetBlend = trkAlive ? 1.0f : 0.0f;
     a.trackBlend += (targetBlend - a.trackBlend) * std::min(1.0f, dt * 6.0f);
 
-    // Procedural lively idle + audio-reactive head motion (when no phone is connected)
-    float moodEnergy = (g_mood == 3) ? 1.45f : ((g_mood == 4) ? 0.55f : 1.0f);
-    float idleYaw = (std::sin(a.time * 0.73f) * 0.28f + std::sin(a.time * 1.47f) * 0.14f) * moodEnergy;
-    float idlePitch = (std::sin(a.time * 0.91f + 0.6f) * 0.18f + aud.level * 0.30f - aud.burst * 0.35f) * moodEnergy;
-    float idleRoll = (std::sin(a.time * 0.58f + 1.2f) * 0.36f + std::sin(a.time * 1.23f + 0.4f) * 0.14f
-                   + std::sin(a.time * 2.2f) * aud.level * 0.26f) * moodEnergy;
+    // Natural non-tracking Auto-Anim: realistic pose holds, soft glances, gentle breathing,
+    // and subtle phrase-level conversational nods/tilts instead of constant sine-wave metronomes!
+    float moodEnergy = (g_mood == 3) ? 1.35f : ((g_mood == 4) ? 0.60f : 1.0f);
+    auto randUnit = []() -> float { return ((float)(rand() % 2001) / 1000.0f) - 1.0f; }; // -1..+1
+
+    if (a.time >= a.autoNextPoseAt) {
+        // 55% of the time stay comfortably centered toward the viewer/camera; 45% gentle glance/tilt
+        bool glance = (rand() % 100) < 45;
+        if (glance) {
+            a.autoGoalYaw   = randUnit() * 0.34f * moodEnergy;
+            a.autoGoalPitch = randUnit() * 0.14f * moodEnergy;
+            a.autoGoalRoll  = randUnit() * 0.22f * moodEnergy;
+            a.autoGoalGazeX = clampf(a.autoGoalYaw * 1.1f + randUnit() * 0.15f, -0.55f, 0.55f);
+            a.autoGoalGazeY = clampf(a.autoGoalPitch * 0.8f + randUnit() * 0.12f, -0.35f, 0.35f);
+        } else {
+            a.autoGoalYaw   = randUnit() * 0.09f * moodEnergy;
+            a.autoGoalPitch = randUnit() * 0.06f * moodEnergy;
+            a.autoGoalRoll  = randUnit() * 0.08f * moodEnergy;
+            a.autoGoalGazeX = randUnit() * 0.14f;
+            a.autoGoalGazeY = randUnit() * 0.08f;
+        }
+        float minHold = (g_mood == 3) ? 1.6f : ((g_mood == 4) ? 3.2f : 2.3f);
+        float spanHold = (g_mood == 3) ? 1.8f : ((g_mood == 4) ? 3.0f : 2.8f);
+        a.autoNextPoseAt = a.time + minHold + ((float)(rand() % 1000) / 1000.0f) * spanHold;
+    }
+
+    // Subtle conversational phrase emphasis (picks one gentle tilt direction per spoken phrase, no per-syllable jitter!)
+    bool isTalkingNow = (aud.level > 0.13f);
+    if (isTalkingNow && !a.autoWasTalking) {
+        a.autoTalkTiltDir = ((rand() % 2) == 0) ? 1.0f : -1.0f;
+        // Gently bring attention back toward center when starting to speak
+        a.autoGoalYaw *= 0.45f;
+        a.autoGoalGazeX *= 0.4f;
+    }
+    a.autoWasTalking = isTalkingNow;
+    float talkTarget = isTalkingNow ? clampf((aud.level - 0.10f) * 0.9f, 0.0f, 1.0f) : 0.0f;
+    a.autoTalkAccent += (talkTarget - a.autoTalkAccent) * std::min(1.0f, dt * (isTalkingNow ? 5.5f : 2.5f));
+
+    // Smooth, organic glide toward current pose goal
+    float poseLerp = std::min(1.0f, dt * ((g_mood == 3) ? 3.2f : ((g_mood == 4) ? 1.5f : 2.2f)));
+    a.autoCurYaw   += (a.autoGoalYaw   - a.autoCurYaw)   * poseLerp;
+    a.autoCurPitch += (a.autoGoalPitch - a.autoCurPitch) * poseLerp;
+    a.autoCurRoll  += (a.autoGoalRoll  - a.autoCurRoll)  * poseLerp;
+    a.autoCurGazeX += (a.autoGoalGazeX - a.autoCurGazeX) * std::min(1.0f, dt * 4.5f);
+    a.autoCurGazeY += (a.autoGoalGazeY - a.autoCurGazeY) * std::min(1.0f, dt * 4.5f);
+
+    // Whisper-soft breathing & micro-drift so holding a pose still feels genuinely alive
+    float breathDrift = std::sin(a.breathPhase);
+    float microYaw   = std::sin(a.time * 0.37f) * 0.035f + std::sin(a.time * 0.83f + 1.1f) * 0.015f;
+    float microPitch = breathDrift * 0.045f + std::sin(a.time * 0.41f + 0.5f) * 0.018f;
+    float microRoll  = std::sin(a.time * 0.29f + 0.7f) * 0.040f;
+
+    float talkNod   = -a.autoTalkAccent * 0.09f * moodEnergy + std::sin(a.time * 2.4f) * a.autoTalkAccent * 0.035f;
+    float talkTilt  =  a.autoTalkAccent * 0.11f * a.autoTalkTiltDir * moodEnergy;
+
+    float idleYaw   = clampf(a.autoCurYaw   + microYaw,  -0.55f, 0.55f);
+    float idlePitch = clampf(a.autoCurPitch + microPitch + talkNod, -0.35f, 0.35f);
+    float idleRoll  = clampf(a.autoCurRoll  + microRoll  + talkTilt, -0.45f, 0.45f);
 
     // Auto-blink state machine
     float autoBlink = 0.0f;
@@ -3121,8 +3196,8 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
         a.doubleBlink = (rand() % 5 == 0);
     }
 
-    float idleGazeX = std::sin(a.time * 0.52f) * 0.45f + std::sin(a.time * 1.31f) * 0.2f;
-    float idleGazeY = std::cos(a.time * 0.43f) * 0.25f;
+    float idleGazeX = a.autoCurGazeX;
+    float idleGazeY = a.autoCurGazeY;
 
     // Blend procedural idle with real Android phone tracking
     float b = a.trackBlend;
@@ -3202,8 +3277,43 @@ static void updateAnim(AnimState& a, float dt, const AudioState& aud, const Trac
         targetMouth = std::max(targetMouth, g_manualPulse);
         g_manualPulse = std::max(0.0f, g_manualPulse - dt * 2.5f);
     }
-    a.mouthOpen += (targetMouth - a.mouthOpen) * std::min(1.0f, dt * 26.0f);
-    a.mouthWidth += (aud.vowelWidth - a.mouthWidth) * std::min(1.0f, dt * 18.0f);
+    a.mouthOpen += (targetMouth - a.mouthOpen) * std::min(1.0f, dt * (targetMouth > a.mouthOpen ? 24.0f : 16.0f));
+    a.mouthWidth += (aud.vowelWidth - a.mouthWidth) * std::min(1.0f, dt * 10.0f);
+
+    // Hysteresis + min-hold lip-sync state machine so mouth sprites switch crisply per syllable
+    // instead of chattering/flickering between Small/Oh/Ah/Wide on every frame!
+    a.mouthHoldTimer = std::max(0.0f, a.mouthHoldTimer - dt);
+    float mo = a.mouthOpen;
+    float mw = a.mouthWidth;
+    int curM = a.mouthState;
+    int nextM = curM;
+
+    if (curM == 0) {
+        // Snap open immediately when speech begins (zero sluggishness!)
+        if (mo >= 0.72f) nextM = 6;
+        else if (mo >= 0.32f) nextM = (mw < 0.36f) ? 3 : 2;
+        else if (mo >= 0.095f) nextM = 1;
+    } else if (mo < 0.055f) {
+        // Close cleanly once audio drops below release threshold
+        nextM = 0;
+    } else if (a.mouthHoldTimer <= 0.0f) {
+        if (curM == 1) {
+            if (mo >= 0.74f) nextM = 6;
+            else if (mo >= 0.33f) nextM = (mw < 0.36f) ? 3 : 2;
+        } else if (curM == 2 || curM == 3) {
+            if (mo >= 0.76f) nextM = 6;
+            else if (mo < 0.23f) nextM = 1;
+            else if (curM == 2 && mw < 0.33f) nextM = 3;
+            else if (curM == 3 && mw > 0.46f) nextM = 2;
+        } else if (curM == 6) {
+            if (mo < 0.23f) nextM = 1;
+            else if (mo < 0.62f) nextM = (mw < 0.36f) ? 3 : 2;
+        }
+    }
+    if (nextM != curM) {
+        a.mouthState = nextM;
+        a.mouthHoldTimer = (nextM == 0) ? 0.035f : 0.060f;
+    }
 
     // Secondary bounce spring (triggered by speech onset + high energy + Spacebar)
     float bounceTarget = aud.level * 0.55f * moodEnergy;
@@ -3909,30 +4019,20 @@ static void drawSpriteMouthRigid(const AnimState& a, const RigConfig& r, const V
     if (testM >= 0) {
         idx = std::min(7, testM);
         if (idx == 7 && g_sprites.mouth[7].id == 0) idx = 0;
-    } else if (open < 0.075f) {
+    } else if (a.mouthState == 0) {
         int mood = g_mood.load();
-        if (mood == 5) { idx = 5; if (!exactCutout) { scaleX = 0.92f; scaleY = 0.95f; } }
+        if (mood == 5) { idx = 5; }
         else if (g_sprites.mouth[7].id != 0 && (a.smile >= r.smileThresh || mood == 3)) { idx = 7; }
         else if (mood == 2 || mood == 4) { idx = 4; }
         else { idx = 0; }
-    } else if (open < 0.26f) {
-        idx = 1;
-        if (!exactCutout) {
-            float t = (open - 0.075f) / 0.185f;
-            scaleX = 0.85f + 0.25f * t;
-            scaleY = 0.72f + 0.35f * t;
-        }
-    } else if (open < 0.62f) {
-        if (a.mouthWidth < 0.42f) {
-            idx = 3;
-            if (!exactCutout) { scaleX = 0.88f + 0.18f * open; scaleY = 0.82f + 0.28f * open; }
-        } else {
-            idx = 2;
-            if (!exactCutout) { scaleX = 0.90f + 0.22f * open; scaleY = 0.80f + 0.30f * open; }
-        }
     } else {
-        idx = 6;
-        if (!exactCutout) { scaleX = 0.95f + 0.18f * (open - 0.62f); scaleY = 0.90f + 0.24f * (open - 0.62f); }
+        idx = a.mouthState; // Stable hysteresis-filtered state: 1=Small, 2=Ah, 3=Oh, 6=Wide
+        // Keep hand-drawn mouth PNGs crisp (only ultra-subtle ±4% breathing elasticity, no rubber-band squishing!)
+        if (!exactCutout) {
+            float micro = clampf((open - 0.10f) * 0.08f, -0.02f, 0.05f);
+            scaleX = 1.0f + micro * 0.4f;
+            scaleY = 1.0f + micro;
+        }
     }
 
     // Graceful fallback when an avatar provides only 2 mouths (e.g. Closed + Talking/Ah)
@@ -3970,9 +4070,7 @@ static void drawSpriteMouthRigid(const AnimState& a, const RigConfig& r, const V
     float yawScaleX = clampf(std::cos(pose.headYawRad), 0.82f, 1.0f);
     float w = baseH * aspect * scaleX * yawScaleX;
     float h = baseH * scaleY;
-    float yOff = (!exactCutout && open >= 0.075f) ? (h * 0.06f) : 0.0f;
-    float cs = std::cos(faceRad), sn = std::sin(faceRad);
-    drawTexturedQuadRot(tex, center.x - yOff * sn, center.y + yOff * cs, w, h, faceRad, 1.0f);
+    drawTexturedQuadRot(tex, center.x, center.y, w, h, faceRad, 1.0f);
 }
 
 // Organic flexible tentacle strip anchored at bottom base (v=1), waving progressively to tip (v=0)
